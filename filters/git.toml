@@ -35,9 +35,14 @@ tail = 10
 
 [[filter]]
 name = "git-log"
-description = "Short hashes, no e-mail addresses, no blank lines"
+description = "Short hashes, no e-mail addresses, no blank lines; every commit stays listed"
 commands = ["git log", "git reflog"]
 protect_errors = false
+# `git log -n 25` must still show 25 commits. Commit and Date lines are
+# anchored through the line budget; their one line of context keeps the
+# author and the subject. Long message bodies are shortened with an exact
+# pointer. `--oneline` rows (short hash + subject) are anchored too.
+anchor = ['^commit [0-9a-f]{7,}', '^Date: ', '^[0-9a-f]{7,12} ']
 replace = [
   { pattern = '^commit ([0-9a-f]{9})[0-9a-f]{31}(.*)$', with = "commit $1$2" },
   { pattern = '^Author:\s+(.*?)\s*<[^>]*>$', with = "Author: $1" },
@@ -46,6 +51,7 @@ replace = [
   { pattern = '^    ', with = "  " },
 ]
 drop = ['^$', '^Merge: ']
+elide = [{ pattern = '^  ', min = 7, keep = 4 }]
 max_lines = 100
 head = 90
 tail = 5

@@ -51,6 +51,7 @@ distill try -i /tmp/plan.txt -- 'terraform plan'
 | `collapse` | list | `[]` | `{pattern, summary, scope = "run" or "all", min = 2, force = false}`. Placeholders: `{count}`, `{first}`, `{last}`, `{1}`. `force` lets a rule fold protected lines (for example, 50 identical deprecation warnings). |
 | `keep` | list | `[]` | Extra patterns to protect. |
 | `unprotect` | list | `[]` | Lines that look like errors but aren't (`test parse_error ... ok`, `0 failed`). |
+| `anchor` | list | `[]` | Structural lines kept through the line budget with one line of context, matched after `replace`/`processor` (commit headers, grep file headers). Not counted as error lines. |
 | `protect_errors` | bool | `true` | Turn off for data output (search results, file lists) where "error" is just part of a name. |
 | `dedupe` | bool | `true` | `line (xN)` for consecutive repeats. |
 | `max_lines`, `head`, `tail` | int | config | Line budget. Protected lines in the middle are kept, up to 3× the budget. |

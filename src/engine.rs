@@ -63,6 +63,7 @@ pub struct Compiled<'a> {
     success_keep: Vec<Regex>,
     keep: Vec<Regex>,
     unprotect: Vec<Regex>,
+    anchor: Vec<Regex>,
 }
 
 fn re(p: &str) -> Result<Regex> {
@@ -94,6 +95,7 @@ impl<'a> Compiled<'a> {
             success_keep: spec.success_keep.iter().map(|p| re(p)).collect::<Result<_>>()?,
             keep: spec.keep.iter().map(|p| re(p)).collect::<Result<_>>()?,
             unprotect: spec.unprotect.iter().map(|p| re(p)).collect::<Result<_>>()?,
+            anchor: spec.anchor.iter().map(|p| re(p)).collect::<Result<_>>()?,
         })
     }
 
@@ -141,6 +143,14 @@ impl<'a> Compiled<'a> {
             for (r, with) in &self.replace {
                 if r.is_match(&line.text) {
                     line.text = r.replace_all(&line.text, *with).into_owned();
+                }
+            }
+        }
+
+        if !self.anchor.is_empty() {
+            for line in &mut lines {
+                if line.gap.is_none() && self.anchor.iter().any(|r| r.is_match(&line.text)) {
+                    line.protected = true;
                 }
             }
         }
@@ -617,6 +627,30 @@ tail = 2"#);
         assert!(out.contains("--lines 4-48"), "{out}");
         assert!(out.starts_with("line 1\nline 2\nline 3\n"));
         assert!(out.ends_with("line 99\nline 100\n"));
+    }
+
+    #[test]
+    fn anchor_lines_survive_the_budget_after_replace() {
+        let s = spec(r#"[[filter]]
+name = "t"
+commands = ["t"]
+protect_errors = false
+replace = [{ pattern = '^commit ([0-9a-f]{4})[0-9a-f]+$', with = "commit $1" }]
+anchor = ['^commit [0-9a-f]{4}$']
+max_lines = 10
+head = 3
+tail = 2"#);
+        let mut raw = String::new();
+        for c in 0..8 {
+            raw.push_str(&format!("commit {c:x}abc{c:x}ffff\n"));
+            for b in 0..5 {
+                raw.push_str(&format!("  body {c} {b}\n"));
+            }
+        }
+        let out = run(&s, &raw, 0);
+        for c in 0..8 {
+            assert!(out.contains(&format!("commit {c:x}abc\n")), "commit {c} missing:\n{out}");
+        }
     }
 
     #[test]
