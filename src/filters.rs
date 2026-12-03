@@ -235,6 +235,20 @@ fn wants_machine_output(args: &[String]) -> bool {
 }
 
 /// Returns the number of pattern words matched (more specific = longer).
+/// A privacy-safe label for a command: the filter pattern it matched
+/// (`"git log"`, `"python -m pytest"`), never its arguments, which can hold
+/// file names, search terms, or other sensitive text.
+pub fn command_label(spec: &FilterSpec, a: Option<&Analysis>) -> String {
+    a.and_then(|a| {
+        spec.commands
+            .iter()
+            .filter_map(|pat| prefix_match(pat, a).map(|n| (n, pat)))
+            .max_by_key(|(n, _)| *n)
+            .map(|(_, pat)| pat.clone())
+    })
+    .unwrap_or_else(|| a.map(|a| a.program().to_string()).unwrap_or_else(|| "(command)".into()))
+}
+
 fn spec_match(spec: &FilterSpec, a: &Analysis) -> Option<usize> {
     if a.words[1..]
         .iter()

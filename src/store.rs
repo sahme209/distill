@@ -20,7 +20,7 @@ pub struct Record {
     pub id: Option<String>,
     pub filter: String,
     pub project: String,
-    /// Command, cut to 160 characters.
+    /// Which command it was (`"git log"`, `"pytest"`), without arguments.
     pub cmd: String,
     pub exit: i32,
     pub raw_tokens: usize,
@@ -53,6 +53,16 @@ fn create_private_dir(dir: &PathBuf) -> Result<()> {
     Ok(())
 }
 
+/// New files are readable by the owner only (0600).
+fn private_file(opts: &mut fs::OpenOptions) -> &mut fs::OpenOptions {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts
+}
+
 fn store_dir() -> Result<PathBuf> {
     let d = root()?.join("store");
     create_private_dir(&d)?;
@@ -79,7 +89,7 @@ pub fn save(raw: &[u8]) -> Result<String> {
         if path.exists() {
             continue;
         }
-        let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&path)?;
+        let mut f = private_file(fs::OpenOptions::new().write(true).create_new(true)).open(&path)?;
         f.write_all(raw)?;
         return Ok(id);
     }
@@ -97,7 +107,7 @@ pub fn load(id: &str) -> Result<String> {
 
 pub fn append(rec: &Record) -> Result<()> {
     let path = root()?.join("stats.jsonl");
-    let mut f = fs::OpenOptions::new().create(true).append(true).open(path)?;
+    let mut f = private_file(fs::OpenOptions::new().create(true).append(true)).open(path)?;
     let mut line = serde_json::to_string(rec)?;
     line.push('\n');
     f.write_all(line.as_bytes())?;
@@ -127,6 +137,7 @@ pub fn maybe_prune(cfg: &Config) {
         return;
     }
     let _ = fs::write(&marker, now().to_string());
+    prune_stats(&root.join("stats.jsonl"), 90);
     let Ok(dir) = store_dir() else { return };
     let max_age = Duration::from_secs(cfg.retention_days * 86_400);
     if let Ok(rd) = fs::read_dir(dir) {
@@ -140,6 +151,27 @@ pub fn maybe_prune(cfg: &Config) {
             if old {
                 let _ = fs::remove_file(e.path());
             }
+        }
+    }
+}
+
+/// Keep only the last `days` of savings records.
+fn prune_stats(path: &std::path::Path, days: u64) {
+    let Ok(text) = fs::read_to_string(path) else { return };
+    let cutoff = now().saturating_sub(days * 86_400);
+    let kept: String = text
+        .lines()
+        .filter(|l| serde_json::from_str::<Record>(l).is_ok_and(|r| r.ts >= cutoff))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    if kept.len() != text.len() {
+        let tmp = path.with_extension("jsonl.tmp");
+        if private_file(fs::OpenOptions::new().write(true).create(true).truncate(true))
+            .open(&tmp)
+            .and_then(|mut f| f.write_all(kept.as_bytes()))
+            .is_ok()
+        {
+            let _ = fs::rename(&tmp, path);
         }
     }
 }

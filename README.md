@@ -190,9 +190,12 @@ disabled_filters = ["ls"]     # switch built-ins off by name
 trust_project_filters = false # load .distill/filters.toml from repos
 ```
 
-Stored outputs live in `~/.local/share/distill/store/`, in a directory only you
-can read (mode 0700). They hold whatever the commands printed, so treat them
-like shell history.
+Stored outputs live in `~/.local/share/distill/store/`, readable only by you
+(files 0600, folder 0700), and are deleted after `retention_days`. The savings
+log records only command names (`git log`), never arguments. Stored outputs
+hold whatever the commands printed, so if you work with PHI or secrets, set
+`store = false`. See [SECURITY.md](SECURITY.md) for the full data-handling
+details.
 
 ## Project layout
 

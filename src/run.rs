@@ -66,9 +66,10 @@ pub fn distill(cfg: &Config, spec: &FilterSpec, raw_bytes: &[u8], exit: i32, sav
 /// them combined anyway), then print the distilled result. Returns the
 /// command's exit code.
 pub fn run(reg: &Registry, cfg: &Config, cmd: &str, filter: Option<&str>) -> i32 {
+    let analysis = crate::shell::analyze(cmd);
     let spec = match filter {
         Some(name) => reg.get(name),
-        None => crate::shell::analyze(cmd).and_then(|a| reg.find(&a)),
+        None => analysis.as_ref().and_then(|a| reg.find(a)),
     }
     .or_else(|| reg.get("generic"));
 
@@ -113,7 +114,13 @@ pub fn run(reg: &Registry, cfg: &Config, cmd: &str, filter: Option<&str>) -> i32
     let cmd_ms = started.elapsed().as_millis() as u64;
 
     let t = Instant::now();
-    let result = spec.map(|s| (s, distill(cfg, s, &raw, code, true)));
+    // A bug in a filter must never cost the user their output: catch panics
+    // and fall back to the raw bytes.
+    let result = spec.map(|s| {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| distill(cfg, s, &raw, code, true)))
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("internal error")));
+        (s, r)
+    });
     let mut stdout = std::io::stdout().lock();
     match result {
         Some((s, Ok(d))) => {
@@ -127,7 +134,7 @@ pub fn run(reg: &Registry, cfg: &Config, cmd: &str, filter: Option<&str>) -> i32
                 id: d.id,
                 filter: s.name.clone(),
                 project: store::project_name(),
-                cmd: cmd.chars().take(160).collect(),
+                cmd: crate::filters::command_label(s, analysis.as_ref()),
                 exit: code,
                 raw_tokens: d.raw_tokens,
                 out_tokens: d.out_tokens,

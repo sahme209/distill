@@ -141,3 +141,28 @@ fn init_patches_and_unpatches_settings() {
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
     assert_eq!(v, serde_json::json!({"theme": "dark"}));
 }
+
+#[test]
+fn stored_data_is_private_and_logs_no_arguments() {
+    let h = home("privacy");
+    // A search whose argument could be sensitive (e.g. a member's name).
+    let script = "grep -rn 'Jane Q Member' /dev/null";
+    let _ = distill(&h, &["run", "--", script], None);
+    let noisy = "i=0; while [ $i -lt 300 ]; do i=$((i+1)); echo \"row $i for Jane Q Member\"; done";
+    let _ = distill(&h, &["run", "--filter", "generic", "--", noisy], None);
+
+    let stats = std::fs::read_to_string(h.join("data/stats.jsonl")).unwrap();
+    assert!(!stats.contains("Jane"), "stats must not contain command arguments: {stats}");
+    assert!(stats.contains("\"cmd\":\"grep\""), "{stats}");
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: PathBuf| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(h.join("data")), 0o700);
+        assert_eq!(mode(h.join("data/stats.jsonl")), 0o600);
+        for e in std::fs::read_dir(h.join("data/store")).unwrap() {
+            assert_eq!(mode(e.unwrap().path()), 0o600, "stored outputs are owner-only");
+        }
+    }
+}

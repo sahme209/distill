@@ -1,6 +1,6 @@
 $ git show 6a862b62c3
 commit 6a862b62c30278af5c560406821cfcb0813915b1
-Author: Douglas Eichelberger <d@eic.email>
+Author: Contributor 1 <contributor1@example.com>
 Date:   Wed Dec 2 09:11:26 2026 -0800
 
     Fix Sorbet 0.6.13728 type errors
@@ -63,8 +63,8 @@ index b3e5def5b6..a6f882a39e 100644
  
        sig { returns(T::Boolean) }
        def cask_require_sha?
--        @table[:require_sha?] == true && (@table[:force?] != true || @env_options.exclude?("require_sha"))
-+        !!(@table[:require_sha?] == true && (@table[:force?] != true || @env_options.exclude?("require_sha")))
+-        @contributor[:require_sha?] == true && (@contributor[:force?] != true || @env_options.exclude?("require_sha"))
++        !!(@contributor[:require_sha?] == true && (@contributor[:force?] != true || @env_options.exclude?("require_sha")))
        end
  
        sig { returns(T::Array[String]) }
