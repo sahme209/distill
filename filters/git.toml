@@ -14,6 +14,13 @@ replace = [
   { pattern = '^\t(?:typechange):\s+(.*)$', with = "  T $1" },
   { pattern = '^\t(?:both modified):\s+(.*)$', with = "  U $1 (conflict)" },
   { pattern = '^\t(.*)$', with = "  $1" },
+  { pattern = '^On branch (.*)$', with = "branch: $1" },
+  { pattern = "^Your branch is up to date with '(.*)'\\.$", with = "  (= $1)" },
+  { pattern = "^Your branch is ahead of '(.*)' by (\\d+) commits?\\.$", with = "  (ahead of $1 by $2)" },
+  { pattern = "^Your branch is behind '(.*)' by (\\d+) commits?, and can be fast-forwarded\\.$", with = "  (behind $1 by $2)" },
+  { pattern = '^Changes to be committed:$', with = "staged:" },
+  { pattern = '^Changes not staged for commit:$', with = "unstaged:" },
+  { pattern = '^Untracked files:$', with = "untracked:" },
 ]
 drop = [
   '^\s*\(use "git .*\)$',
@@ -34,6 +41,7 @@ protect_errors = false
 replace = [
   { pattern = '^commit ([0-9a-f]{9})[0-9a-f]{31}(.*)$', with = "commit $1$2" },
   { pattern = '^Author:\s+(.*?)\s*<[^>]*>$', with = "Author: $1" },
+  { pattern = '^Date:\s+\w{3} (\w{3}) (\d+) [\d:]+ (\d{4}) [+-]\d{4}$', with = "Date: $2 $1 $3" },
   { pattern = '^Date:\s+', with = "Date: " },
   { pattern = '^    ', with = "  " },
 ]
@@ -53,6 +61,13 @@ replace = [
   { pattern = '^\+\+\+ /dev/null$', with = "=== (deleted)" },
 ]
 drop = ['^diff --git ', '^index [0-9a-f]+\.\.[0-9a-f]+', '^--- (a/|/dev/null)']
+# Long runs of removed lines are rarely what the agent needs; keep the
+# first few and point at the exact range. Added code is signal: only very
+# long runs (a whole new file) are shortened.
+elide = [
+  { pattern = '^-', min = 12, keep = 4 },
+  { pattern = '^\+', min = 120, keep = 80 },
+]
 dedupe = false
 max_lines = 300
 head = 220

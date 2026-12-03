@@ -23,8 +23,28 @@ processing tool results, isn't available for built-in tools, and rewriting
 keeps the whole mechanism visible: the agent and the user both see exactly
 what ran.
 
-The hook never returns `permissionDecision`. Approving commands is not a
-compression tool's job.
+The hook never approves a command. Approving commands is not a compression
+tool's job. Codex, Copilot, Cursor and Gemini CLI have similar pre-tool hooks
+with their own JSON shapes; `hook::respond` is one pure function per agent,
+unit-tested against each shape. The only `allow` Distill ever sends is the one
+Codex requires before it will accept a rewritten input, and Codex still
+applies its own approval and sandbox to the result.
+
+### Never change the command
+
+Some tools get shorter output by adding flags (`pytest -q`, `jest --json`,
+`git status --porcelain`). Distill doesn't. The agent and the user approved a
+specific command; that is what runs. All shortening happens on the output,
+and the full output is always one `distill show` away.
+
+### Elide, don't drop
+
+`drop` rules are for pure noise. For long runs that might matter (a deleted
+file in a diff, passing output after a successful build) Distill uses
+`elide` and `success_keep`, which leave an exact recall pointer in place of
+what they remove. `fold_repeats` handles compiler error floods: identical
+notes and code frames keep one copy with a count, and every unique
+`file:line: error` stays.
 
 ### Conservative parsing (`shell.rs`)
 

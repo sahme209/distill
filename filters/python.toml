@@ -23,3 +23,16 @@ collapse = [
 ]
 drop = ['^\s+━+', '^\s*$']
 max_lines = 80
+
+[[filter]]
+name = "python-env"
+description = "tox / nox / hatch / uv sync: collapse install and session chatter"
+commands = ["tox", "nox", "hatch run", "hatch test", "hatch env create", "uv lock", "uv venv", "pdm install", "pdm sync", "pipenv install", "pipenv sync", "rye sync", "pixi install"]
+collapse = [
+  { pattern = '^\s*(?:Resolved|Prepared|Installed|Uninstalled|Audited|Using CPython|Using Python|Creating virtual environment|Downloading|Downloaded|Building|Built|Bytecode compiled|Activate with)\b', summary = "   (installer: {count} progress lines, e.g. \"{first}\")", scope = "all", min = 3 },
+  { pattern = '^\s*[+-] \S+==\S+$', summary = "   ({count} packages added/removed)", scope = "all", min = 3 },
+  { pattern = '^\S+: (?:install_deps|install_package|commands\[\d+\]|freeze)>', summary = "({count} tox step lines)", scope = "all", min = 3 },
+  { pattern = '^nox > (?:Running session|Creating virtual environment|python -m pip install|Re-using existing)', summary = "nox > ({count} session setup lines)", scope = "all", min = 2 },
+]
+drop = ['^\s*$']
+max_lines = 120

@@ -16,6 +16,10 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("search.toml", include_str!("../filters/search.toml")),
     ("files.toml", include_str!("../filters/files.toml")),
     ("misc.toml", include_str!("../filters/misc.toml")),
+    ("lint.toml", include_str!("../filters/lint.toml")),
+    ("build.toml", include_str!("../filters/build.toml")),
+    ("infra.toml", include_str!("../filters/infra.toml")),
+    ("system.toml", include_str!("../filters/system.toml")),
 ];
 
 /// Arguments that ask for machine-readable output. Distill never alters
@@ -44,6 +48,11 @@ pub struct FilterSpec {
     /// Do not apply when any argument starts with one of these.
     #[serde(default)]
     pub skip_if_args: Vec<String>,
+    /// Only apply when some argument starts with one of these (e.g.
+    /// `--check`, so `prettier --check` matches but `prettier file.js`,
+    /// which prints source code, does not).
+    #[serde(default)]
+    pub require_args: Vec<String>,
     /// Higher wins when several filters match.
     #[serde(default)]
     pub priority: i32,
@@ -64,6 +73,14 @@ pub struct FilterSpec {
     /// Lines matching these are merged into a single summary line.
     #[serde(default)]
     pub collapse: Vec<CollapseRule>,
+    /// Long runs of matching lines keep their first few lines; the rest is
+    /// replaced by a recall pointer with the exact line range.
+    #[serde(default)]
+    pub elide: Vec<ElideRule>,
+    /// When the command succeeds, keep only lines matching these (plus any
+    /// protected line); everything else becomes one recall pointer.
+    #[serde(default)]
+    pub success_keep: Vec<String>,
     /// Extra patterns to protect, on top of the global error patterns.
     #[serde(default)]
     pub keep: Vec<String>,
@@ -80,6 +97,12 @@ pub struct FilterSpec {
     /// Collapse consecutive identical lines into one with a `(xN)` count.
     #[serde(default = "yes")]
     pub dedupe: bool,
+    /// Also fold identical lines that repeat *non-consecutively* (compiler
+    /// notes and code frames printed once per error): the first copy stays,
+    /// marked `(xN in total)`; later copies are dropped. Unique lines, such
+    /// as each error's own `file:line`, are never affected.
+    #[serde(default)]
+    pub fold_repeats: bool,
     /// When output has more lines than this, keep head + tail + protected lines.
     #[serde(default)]
     pub max_lines: Option<usize>,
@@ -109,6 +132,18 @@ fn yes() -> bool {
 pub struct ReplaceRule {
     pub pattern: String,
     pub with: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ElideRule {
+    pub pattern: String,
+    /// Runs shorter than this are left alone (default 10).
+    #[serde(default)]
+    pub min: Option<usize>,
+    /// Lines kept at the start of each run (default 3).
+    #[serde(default)]
+    pub keep: Option<usize>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -256,6 +291,11 @@ fn spec_match(spec: &FilterSpec, a: &Analysis) -> Option<usize> {
     {
         return None;
     }
+    if !spec.require_args.is_empty()
+        && !a.words[1..].iter().any(|w| spec.require_args.iter().any(|s| w.starts_with(s.as_str())))
+    {
+        return None;
+    }
     spec.commands
         .iter()
         .filter_map(|pat| prefix_match(pat, a))
@@ -338,5 +378,53 @@ mod tests {
         assert_eq!(pick("DISTILL_RAW=1 git status"), None);
         assert_eq!(pick("vim file.txt"), None);
         assert_eq!(pick("git commit"), None);
+    }
+
+    #[test]
+    fn new_packs_match_the_right_filter() {
+        for (cmd, want) in [
+            ("ruff check src", "lint"),
+            ("npx eslint .", "lint"),
+            ("mypy app", "typecheck"),
+            ("prettier --check .", "format-check"),
+            ("mvn -q test", "maven"),
+            ("./gradlew build", "gradle"),
+            ("dotnet test", "dotnet"),
+            ("swift test", "swift"),
+            ("bundle exec rspec spec/models", "ruby-test"),
+            ("vendor/bin/phpunit", "php-test"),
+            ("terraform plan", "terraform"),
+            ("docker pull postgres:16", "docker-transfer"),
+            ("docker compose up -d", "docker-compose-up"),
+            ("kubectl apply -f k8s/", "kubectl-apply"),
+            ("npx playwright test", "playwright"),
+            ("curl -L -o out.tgz https://example.com/x.tgz", "curl-download"),
+            ("brew install jq", "package-install"),
+            ("pre-commit run --all-files", "pre-commit"),
+        ] {
+            assert_eq!(pick(cmd).as_deref(), Some(want), "{cmd}");
+        }
+    }
+
+    #[test]
+    fn never_wraps_streams_servers_or_printed_code() {
+        for cmd in [
+            "docker compose up",              // attached: streams logs forever
+            "mvn spring-boot:run",            // a server
+            "./gradlew bootRun",              // a server
+            "prettier src/a.js",              // prints formatted source code
+            "black -c 'x=1'",                 // prints formatted source code
+            "curl https://api.example.com/x", // body on stdout
+            "curl -sSL https://example.com/install.sh",
+            "wget -qO- https://example.com",  // body on stdout
+            "kubectl apply -f x.yaml -o json",
+            "aws configure",                  // interactive
+            "aws ec2 describe-instances --output json",
+            "ansible-playbook site.yml --ask-become-pass",
+            "sbt",                            // interactive shell
+            "top",                            // interactive
+        ] {
+            assert_eq!(pick(cmd), None, "{cmd} must run untouched");
+        }
     }
 }

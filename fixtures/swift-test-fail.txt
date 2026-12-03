@@ -1,0 +1,89 @@
+$ swift test
+# exit: 1
+Building for debugging...
+[1 / 20]
+[2 / 21] calc
+[6 / 23] calc
+[11 / 22] calcTests-product
+[13 / 24] calcTests-product
+[18 / 22] calcTests-product
+[19 / 22] calcTests-product
+Build complete! (3.15 sec)
+Test Suite 'All tests' started at 2026-12-03 14:54:16.938.
+Test Suite 'calcTests.xctest' started at 2026-12-03 14:54:16.941.
+Test Suite 'CalcTests' started at 2026-12-03 14:54:16.941.
+Test Case '-[calcTests.CalcTests testAdd0]' started.
+Test Case '-[calcTests.CalcTests testAdd0]' passed (0.001 seconds).
+Test Case '-[calcTests.CalcTests testAdd1]' started.
+Test Case '-[calcTests.CalcTests testAdd1]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd10]' started.
+Test Case '-[calcTests.CalcTests testAdd10]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd11]' started.
+Test Case '-[calcTests.CalcTests testAdd11]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd12]' started.
+Test Case '-[calcTests.CalcTests testAdd12]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd13]' started.
+Test Case '-[calcTests.CalcTests testAdd13]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd14]' started.
+Test Case '-[calcTests.CalcTests testAdd14]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd15]' started.
+Test Case '-[calcTests.CalcTests testAdd15]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd16]' started.
+Test Case '-[calcTests.CalcTests testAdd16]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd17]' started.
+Test Case '-[calcTests.CalcTests testAdd17]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd18]' started.
+Test Case '-[calcTests.CalcTests testAdd18]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd19]' started.
+Test Case '-[calcTests.CalcTests testAdd19]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd2]' started.
+Test Case '-[calcTests.CalcTests testAdd2]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd20]' started.
+Test Case '-[calcTests.CalcTests testAdd20]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd21]' started.
+Test Case '-[calcTests.CalcTests testAdd21]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd22]' started.
+Test Case '-[calcTests.CalcTests testAdd22]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd23]' started.
+Test Case '-[calcTests.CalcTests testAdd23]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd24]' started.
+Test Case '-[calcTests.CalcTests testAdd24]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd25]' started.
+Test Case '-[calcTests.CalcTests testAdd25]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd26]' started.
+Test Case '-[calcTests.CalcTests testAdd26]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd27]' started.
+Test Case '-[calcTests.CalcTests testAdd27]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd28]' started.
+Test Case '-[calcTests.CalcTests testAdd28]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd29]' started.
+Test Case '-[calcTests.CalcTests testAdd29]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd3]' started.
+Test Case '-[calcTests.CalcTests testAdd3]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd4]' started.
+Test Case '-[calcTests.CalcTests testAdd4]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd5]' started.
+Test Case '-[calcTests.CalcTests testAdd5]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd6]' started.
+Test Case '-[calcTests.CalcTests testAdd6]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd7]' started.
+Test Case '-[calcTests.CalcTests testAdd7]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd8]' started.
+Test Case '-[calcTests.CalcTests testAdd8]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testAdd9]' started.
+Test Case '-[calcTests.CalcTests testAdd9]' passed (0.000 seconds).
+Test Case '-[calcTests.CalcTests testCentsArePadded]' started.
+/Users/dev/projects/calc-swift/Tests/calcTests/CalcTests.swift:34: error: -[calcTests.CalcTests testCentsArePadded] : XCTAssertEqual failed: ("1.5") is not equal to ("1.05")
+Test Case '-[calcTests.CalcTests testCentsArePadded]' failed (0.160 seconds).
+Test Suite 'CalcTests' failed at 2026-12-03 14:54:17.109.
+	 Executed 31 tests, with 1 failure (0 unexpected) in 0.165 (0.168) seconds
+Test Suite 'calcTests.xctest' failed at 2026-12-03 14:54:17.109.
+	 Executed 31 tests, with 1 failure (0 unexpected) in 0.165 (0.168) seconds
+Test Suite 'All tests' failed at 2026-12-03 14:54:17.109.
+	 Executed 31 tests, with 1 failure (0 unexpected) in 0.165 (0.171) seconds
+◇ Test run started.
+↳ Testing Library Version: 2403
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+Note: Some test targets reported failures:
+  - calcTests (XCTest)

@@ -38,12 +38,16 @@ distill try -i /tmp/plan.txt -- 'terraform plan'
 | `name` | string | required | Unique name. Reusing a built-in's name overrides it. |
 | `description` | string | `""` | Shown by `distill filters`. |
 | `commands` | list | required | Command prefixes, such as `"git status"` or `"python -m pytest"`. Flags between words are skipped when matching, so `git --no-pager log` matches `"git log"`. |
-| `skip_if_args` | list | `[]` | Don't apply if any argument starts with one of these. |
+| `skip_if_args` | list | `[]` | Don't apply if any argument starts with one of these. Use it for watchers, servers and interactive modes (`--watch`, `spring-boot:run`, `configure`). |
+| `require_args` | list | `[]` | Only apply if some argument starts with one of these. `prettier --check` should be distilled, but `prettier file.js` prints source code and must not be. |
 | `priority` | int | `0` | Higher wins when several filters match. Otherwise the longest match wins. |
-| `processor` | string | none | `"grep_group"` (group `file:line:text` by file) or `"path_group"` (group paths by directory). |
+| `processor` | string | none | `"grep_group"` (group consecutive `file:line:text` rows under one header per file; other lines stay where they are) or `"path_group"` (group paths by directory). |
 | `group_limit` | int | `8` | Matches kept per file for `grep_group`. |
 | `replace` | list of `{pattern, with}` | `[]` | Regex rewrite applied to every line. |
 | `drop` | list | `[]` | Remove matching lines (except protected ones). |
+| `elide` | list | `[]` | `{pattern, min = 10, keep = 3}`. A run of `min`+ matching lines keeps its first `keep` lines, then an exact pointer: `… 1967 lines omitted (distill show 3fa9c1 --lines 9-1975)`. Used for long deleted hunks in diffs. Protected lines are never elided. |
+| `success_keep` | list | `[]` | When the command exits 0, keep only matching lines plus protected ones; the rest becomes one pointer to the full output. `cargo test` that passes becomes its `test result:` line. A failing run is never trimmed this way. |
+| `fold_repeats` | bool | `false` | Identical lines that repeat anywhere in the output (the same note or code frame printed once per error) keep their first copy, marked `(xN in total)`. Every unique line, such as each error's own `file:line`, stays. |
 | `collapse` | list | `[]` | `{pattern, summary, scope = "run" or "all", min = 2, force = false}`. Placeholders: `{count}`, `{first}`, `{last}`, `{1}`. `force` lets a rule fold protected lines (for example, 50 identical deprecation warnings). |
 | `keep` | list | `[]` | Extra patterns to protect. |
 | `unprotect` | list | `[]` | Lines that look like errors but aren't (`test parse_error ... ok`, `0 failed`). |
@@ -68,5 +72,7 @@ distill try -i /tmp/plan.txt -- 'terraform plan'
   `sudo` are never wrapped.
 - Programs that aren't real executables on `PATH` (shell functions, aliases)
   are never wrapped.
+- Distill never adds, removes or changes an argument. The command that runs
+  is the command the agent asked for.
 - Outputs below `min_tokens`, or ones that would shrink by less than 10%, pass
   through unchanged.

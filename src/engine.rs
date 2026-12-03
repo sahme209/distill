@@ -7,7 +7,7 @@
 //! spans can point at exact line ranges in the stored full output.
 
 use crate::config::Config;
-use crate::filters::{CollapseRule, FilterSpec};
+use crate::filters::{CollapseRule, ElideRule, FilterSpec};
 use anyhow::{Context, Result};
 use regex::Regex;
 use std::collections::BTreeSet;
@@ -59,6 +59,8 @@ pub struct Compiled<'a> {
     replace: Vec<(Regex, &'a str)>,
     drop: Vec<Regex>,
     collapse: Vec<(Regex, &'a CollapseRule)>,
+    elide: Vec<(Regex, &'a ElideRule)>,
+    success_keep: Vec<Regex>,
     keep: Vec<Regex>,
     unprotect: Vec<Regex>,
 }
@@ -88,6 +90,8 @@ impl<'a> Compiled<'a> {
             replace: spec.replace.iter().map(|r| Ok((re(&r.pattern)?, r.with.as_str()))).collect::<Result<_>>()?,
             drop: spec.drop.iter().map(|p| re(p)).collect::<Result<_>>()?,
             collapse: spec.collapse.iter().map(|c| Ok((re(&c.pattern)?, c))).collect::<Result<_>>()?,
+            elide: spec.elide.iter().map(|e| Ok((re(&e.pattern)?, e))).collect::<Result<_>>()?,
+            success_keep: spec.success_keep.iter().map(|p| re(p)).collect::<Result<_>>()?,
             keep: spec.keep.iter().map(|p| re(p)).collect::<Result<_>>()?,
             unprotect: spec.unprotect.iter().map(|p| re(p)).collect::<Result<_>>()?,
         })
@@ -146,8 +150,17 @@ impl<'a> Compiled<'a> {
             for (r, rule) in &self.collapse {
                 lines = collapse(lines, r, rule);
             }
+            for (r, rule) in &self.elide {
+                lines = elide(lines, r, rule);
+            }
+            if !failed && !self.success_keep.is_empty() && lines.iter().any(|l| self.success_keep.iter().any(|r| r.is_match(&l.text))) {
+                lines = success_only(lines, &self.success_keep);
+            }
         }
 
+        if self.spec.fold_repeats {
+            lines = fold_repeats(lines);
+        }
         if self.spec.dedupe {
             lines = dedupe(lines);
         }
@@ -189,6 +202,7 @@ pub fn render(lines: &[Line], id: Option<&str>) -> String {
     let mut out = String::new();
     for l in lines {
         match (l.gap, id) {
+            (Some((0, _, n)), Some(id)) => out.push_str(&format!("… {} omitted (distill show {id})", plural(n))),
             (Some((a, b, n)), Some(id)) => {
                 out.push_str(&format!("… {} omitted (distill show {id} --lines {a}-{b})", plural(n)))
             }
@@ -204,16 +218,33 @@ fn plural(n: usize) -> String {
     if n == 1 { "1 line".into() } else { format!("{n} lines") }
 }
 
+/// Group `path:line:text` rows: each run of rows from the same file gets
+/// one header and is capped at `limit` rows. Lines that are not such rows
+/// stay exactly where they were, so tools that print their own headers or
+/// summaries keep their order.
 fn grep_group(lines: Vec<Line>, limit: usize) -> Vec<Line> {
     static WITH_NO: OnceLock<Regex> = OnceLock::new();
     static NO_NO: OnceLock<Regex> = OnceLock::new();
     let with_no = WITH_NO.get_or_init(|| Regex::new(r"^([^:\s][^:]*):(\d+):(.*)$").unwrap());
     let no_no = NO_NO.get_or_init(|| Regex::new(r"^([^:\s][^:]*[./][^:]*):(.*)$").unwrap());
 
-    // Preserve the order in which files first appear.
-    let mut order: Vec<String> = Vec::new();
-    let mut groups: std::collections::HashMap<String, Vec<Line>> = Default::default();
-    let mut other: Vec<Line> = Vec::new();
+    let mut out = Vec::new();
+    let mut run: Vec<Line> = Vec::new();
+    let mut run_file = String::new();
+    let flush = |file: &str, run: &mut Vec<Line>, out: &mut Vec<Line>| {
+        if run.is_empty() {
+            return;
+        }
+        let n = run.len();
+        out.push(Line::new(format!("{file} ({n})"), run[0].no, false));
+        if n > limit {
+            let rest: Vec<Line> = run.split_off(limit);
+            out.append(run);
+            out.push(gap_line(rest[0].no, rest[rest.len() - 1].no, rest.len()));
+        } else {
+            out.append(run);
+        }
+    };
     for l in lines {
         let parsed = with_no
             .captures(&l.text)
@@ -221,33 +252,20 @@ fn grep_group(lines: Vec<Line>, limit: usize) -> Vec<Line> {
             .or_else(|| no_no.captures(&l.text).map(|c| (c[1].to_string(), c[2].trim().to_string())));
         match parsed {
             Some((file, rest)) => {
-                if !groups.contains_key(&file) {
-                    order.push(file.clone());
+                if file != run_file {
+                    flush(&run_file, &mut run, &mut out);
+                    run_file = file;
                 }
-                groups.entry(file).or_default().push(Line::new(format!("  {rest}"), l.no, l.protected));
+                run.push(Line::new(format!("  {rest}"), l.no, l.protected));
             }
-            None => other.push(l),
+            None => {
+                flush(&run_file, &mut run, &mut out);
+                run_file.clear();
+                out.push(l);
+            }
         }
     }
-    if order.is_empty() {
-        return other;
-    }
-    let mut out = Vec::new();
-    for file in order {
-        let mut g = groups.remove(&file).unwrap_or_default();
-        let n = g.len();
-        let first_no = g[0].no;
-        out.push(Line::new(format!("{file} ({n})"), first_no, false));
-        if n > limit {
-            let rest: Vec<Line> = g.split_off(limit);
-            out.extend(g);
-            let (a, b) = (rest[0].no, rest[rest.len() - 1].no);
-            out.push(Line { text: String::new(), no: a, protected: false, gap: Some((a, b, rest.len())) });
-        } else {
-            out.extend(g);
-        }
-    }
-    out.extend(other);
+    flush(&run_file, &mut run, &mut out);
     out
 }
 
@@ -288,7 +306,7 @@ fn path_group(lines: Vec<Line>) -> Vec<Line> {
     }
     for dir in order {
         let (no, names) = groups.remove(&dir).unwrap_or_default();
-        out.push(Line::new(format!("  {dir}/ ({}): {}", names.len(), names.join("  ")), no, false));
+        out.push(Line::new(format!("  {dir}/ ({}): {}", names.len(), names.join(" ")), no, false));
     }
     out
 }
@@ -351,6 +369,86 @@ fn collapse(lines: Vec<Line>, r: &Regex, rule: &CollapseRule) -> Vec<Line> {
         }
     }
     flush(&mut run, &mut out);
+    out
+}
+
+fn gap_line(first: usize, last: usize, count: usize) -> Line {
+    Line { text: String::new(), no: first, protected: false, gap: Some((first, last.max(first), count)) }
+}
+
+/// Runs of `min`+ matching lines keep `keep` lines, then an exact pointer.
+fn elide(lines: Vec<Line>, r: &Regex, rule: &ElideRule) -> Vec<Line> {
+    let min = rule.min.unwrap_or(10).max(2);
+    let keep = rule.keep.unwrap_or(3).min(min - 1);
+    let hit = |l: &Line| l.gap.is_none() && !l.protected && r.is_match(&l.text);
+    let mut out = Vec::with_capacity(lines.len());
+    let mut run: Vec<Line> = Vec::new();
+    let flush = |run: &mut Vec<Line>, out: &mut Vec<Line>| {
+        if run.len() >= min {
+            let rest = run.split_off(keep);
+            out.append(run);
+            out.push(gap_line(rest[0].no, rest[rest.len() - 1].no, rest.len()));
+            run.clear();
+        } else {
+            out.append(run);
+        }
+    };
+    for l in lines {
+        if hit(&l) {
+            run.push(l);
+        } else {
+            flush(&mut run, &mut out);
+            out.push(l);
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
+/// Successful run: keep summary lines and protected lines; everything else
+/// is announced by a single pointer to the full output.
+fn success_only(lines: Vec<Line>, keep: &[Regex]) -> Vec<Line> {
+    let total = lines.iter().filter(|l| l.gap.is_none() && !l.text.trim().is_empty()).count();
+    let kept: Vec<Line> = lines
+        .into_iter()
+        .filter(|l| l.gap.is_none() && (l.protected || keep.iter().any(|r| r.is_match(&l.text))))
+        .collect();
+    let dropped = total.saturating_sub(kept.len());
+    let mut out = kept;
+    if dropped > 0 {
+        out.push(gap_line(0, 0, dropped));
+    }
+    out
+}
+
+/// Keep the first copy of each non-trivial line that repeats anywhere in
+/// the output, annotated with the total count; drop the later copies.
+fn fold_repeats(lines: Vec<Line>) -> Vec<Line> {
+    use std::collections::HashMap;
+    let key = |l: &Line| -> Option<String> {
+        let t = l.text.trim();
+        (l.gap.is_none() && t.chars().filter(|c| c.is_alphanumeric()).count() >= 8).then(|| t.to_string())
+    };
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for l in &lines {
+        if let Some(k) = key(l) {
+            *counts.entry(k).or_default() += 1;
+        }
+    }
+    let mut seen: std::collections::HashSet<String> = Default::default();
+    let mut out = Vec::with_capacity(lines.len());
+    for mut l in lines {
+        if let Some(k) = key(&l) {
+            let n = counts[&k];
+            if n > 1 {
+                if !seen.insert(k) {
+                    continue;
+                }
+                l.text = format!("{}  (x{n} in total)", l.text);
+            }
+        }
+        out.push(l);
+    }
     out
 }
 
@@ -552,5 +650,52 @@ drop = ['^noise']
 on_failure = "keep_all""#);
         assert_eq!(run(&s, "noise\nok\n", 0), "ok\n");
         assert_eq!(run(&s, "noise\nok\n", 2), "noise\nok\n");
+    }
+
+    #[test]
+    fn elide_keeps_head_of_long_runs_with_exact_pointer() {
+        let s = spec(r#"[[filter]]
+name = "t"
+commands = []
+protect_errors = false
+elide = [{ pattern = '^-', min = 5, keep = 2 }]"#);
+        let raw = "@@ -1,8 +0,0 @@\n-a\n-b\n-c\n-d\n-e\n-f\n+new\n";
+        assert_eq!(run(&s, raw, 0), "@@ -1,8 +0,0 @@\n-a\n-b\n… 4 lines omitted (distill show abc123 --lines 4-7)\n+new\n");
+    }
+
+    #[test]
+    fn success_keep_only_on_success_and_never_drops_errors() {
+        let s = spec(r#"[[filter]]
+name = "t"
+commands = []
+success_keep = ['^result:']"#);
+        let raw = "step 1\nstep 2\nwarning: slow disk\nresult: ok\n";
+        assert_eq!(run(&s, raw, 0), "warning: slow disk\nresult: ok\n… 2 lines omitted (distill show abc123)\n");
+        assert_eq!(run(&s, raw, 1), raw, "a failed run keeps everything");
+    }
+
+    #[test]
+    fn fold_repeats_keeps_first_copy_and_every_unique_line() {
+        let s = spec(r#"[[filter]]
+name = "t"
+commands = []
+fold_repeats = true"#);
+        let raw = "a.swift:1: error: bad call\n  note: did you mean plus\na.swift:2: error: bad call\n  note: did you mean plus\n";
+        assert_eq!(
+            run(&s, raw, 1),
+            "a.swift:1: error: bad call\n  note: did you mean plus  (x2 in total)\na.swift:2: error: bad call\n"
+        );
+    }
+
+    #[test]
+    fn grep_group_keeps_unparsed_lines_in_place() {
+        let s = spec(r#"[[filter]]
+name = "t"
+commands = []
+processor = "grep_group"
+protect_errors = false"#);
+        // ESLint-style: a bare file header, then indented rows. Order must hold.
+        let raw = "src/a.js\n  1:1  error  no-undef\nsrc/b.js\n  2:2  error  semi\n";
+        assert_eq!(run(&s, raw, 1), raw);
     }
 }

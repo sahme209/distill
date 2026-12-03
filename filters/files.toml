@@ -12,9 +12,9 @@ replace = [
   { pattern = '^[-cbps][-rwxsStT]{9}[@+.]?\s+\d+\s+\S+\s+\S+\s+(\S+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.+)$', with = "$2  $1" },
 ]
 drop = ['^total \d', '^\.\.?/$']
-max_lines = 150
-head = 130
-tail = 10
+max_lines = 80
+head = 70
+tail = 5
 
 [[filter]]
 name = "find"

@@ -1,0 +1,78 @@
+# Built-in filters for linters, formatters and type checkers, across
+# languages. Diagnostics are grouped by file (each path printed once) and
+# capped per file; every diagnostic stays recallable by line range.
+
+[[filter]]
+name = "lint"
+description = "Group diagnostics by file; cap per file; keep the summary"
+commands = [
+  "eslint", "npx eslint", "pnpm eslint", "npm run lint", "pnpm lint", "pnpm run lint", "yarn lint", "bun run lint",
+  "biome check", "biome lint", "npx biome", "oxlint", "npx oxlint",
+  "ruff check", "ruff", "uv run ruff", "flake8", "pylint", "uv run pylint",
+  "rubocop", "bundle exec rubocop",
+  "golangci-lint run", "staticcheck", "revive",
+  "shellcheck", "hadolint", "yamllint", "markdownlint", "markdownlint-cli2", "npx markdownlint-cli2",
+  "swiftlint", "ktlint", "detekt", "sqlfluff lint", "tflint", "actionlint", "stylelint", "npx stylelint",
+  "phpstan", "vendor/bin/phpstan", "phpcs", "vendor/bin/phpcs",
+]
+priority = 1
+processor = "grep_group"
+group_limit = 10
+unprotect = ['^\s*$']
+drop = [
+  '^\s*$',
+  '^> \S+@\S+ ',
+  # rubocop progress row ("C..W..F.") and its legend
+  '^[.CWEFR]+$',
+  '^Inspecting \d+ files?$',
+]
+max_lines = 120
+head = 90
+tail = 20
+
+[[filter]]
+name = "typecheck"
+fold_repeats = true
+description = "Group type errors by file; drop per-file headers and blank lines"
+commands = [
+  "mypy", "uv run mypy", "poetry run mypy", "python -m mypy", "python3 -m mypy",
+  "pyright", "npx pyright", "basedpyright", "uv run basedpyright", "ty check", "uvx ty check",
+  "vue-tsc", "npx vue-tsc", "svelte-check", "npx svelte-check", "flow", "npx flow",
+]
+priority = 1
+processor = "grep_group"
+group_limit = 12
+drop = ['^\s*$', '^No configuration file found', '^Searching for source files', '^Found \d+ source files?']
+max_lines = 150
+head = 110
+tail = 20
+
+[[filter]]
+name = "format-check"
+description = "List files that need formatting, once each; drop per-file chatter"
+commands = [
+  "prettier", "npx prettier", "pnpm prettier", "black", "uv run black", "ruff format", "uv run ruff format",
+  "gofmt", "rustfmt", "cargo fmt", "terraform fmt", "tofu fmt", "mix format", "pint", "vendor/bin/pint",
+  "dotnet format", "clang-format",
+]
+# Formatters print source code unless asked to check; only those runs.
+require_args = ["--check", "--list-different", "-l", "-check", "--check-formatted", "--test", "--verify-no-changes", "--dry-run"]
+priority = 2
+# Every file name is kept: that list is what the agent needs.
+replace = [{ pattern = '^\[warn\]\s+(\S.*)$', with = "needs formatting: $1" }]
+drop = ['^\s*$', '^Checking formatting\.\.\.$', '^All done! ', '^Oh no! ', '^\[warn\] Code style issues found']
+max_lines = 120
+head = 80
+tail = 30
+
+[[filter]]
+name = "pre-commit"
+description = "Collapse Passed/Skipped hooks; keep every failing hook with its output"
+commands = ["pre-commit run", "prek run", "lefthook run", "uvx pre-commit run"]
+unprotect = ['\.{3,}\s*Passed$', '\.{3,}\s*\(no files to check\)\s*Skipped$', '\.{3,}\s*Skipped$']
+collapse = [
+  { pattern = '\.{3,}\s*Passed$', summary = "… {count} hooks Passed", scope = "all", min = 2 },
+  { pattern = '\.{3,}\s*(?:\(no files to check\))?\s*Skipped$', summary = "… {count} hooks Skipped", scope = "all", min = 2 },
+]
+drop = ['^\[INFO\] ', '^\s*$']
+max_lines = 150

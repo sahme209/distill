@@ -166,3 +166,71 @@ fn stored_data_is_private_and_logs_no_arguments() {
         }
     }
 }
+
+#[test]
+fn init_installs_and_removes_for_every_agent() {
+    let h = home("agents");
+    let fake_home = h.join("home");
+    let repo = h.join("repo");
+    std::fs::create_dir_all(&fake_home).unwrap();
+    std::fs::create_dir_all(&repo).unwrap();
+    // Existing user content in Gemini's settings must survive both ways.
+    std::fs::create_dir_all(fake_home.join(".gemini")).unwrap();
+    std::fs::write(fake_home.join(".gemini/settings.json"), r#"{"theme":"Dracula"}"#).unwrap();
+
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_distill"))
+            .args(args)
+            .current_dir(&repo)
+            .env("HOME", &fake_home)
+            .env("DISTILL_HOME", &h)
+            .env("CLAUDE_CONFIG_DIR", fake_home.join(".claude"))
+            .env("CODEX_HOME", fake_home.join(".codex"))
+            .output()
+            .unwrap()
+    };
+    let read = |p: PathBuf| -> serde_json::Value { serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap() };
+
+    for agent in ["claude", "codex", "gemini", "cursor", "copilot"] {
+        let o = run(&["init", agent]);
+        assert!(o.status.success(), "{agent}: {}", String::from_utf8_lossy(&o.stderr));
+    }
+    assert_eq!(read(fake_home.join(".codex/hooks.json"))["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "distill hook codex");
+    let g = read(fake_home.join(".gemini/settings.json"));
+    assert_eq!(g["theme"], "Dracula");
+    assert_eq!(g["hooks"]["BeforeTool"][0]["matcher"], "run_shell_command");
+    let c = read(fake_home.join(".cursor/hooks.json"));
+    assert_eq!(c["version"], 1);
+    assert_eq!(c["hooks"]["preToolUse"][0]["command"], "distill hook cursor");
+    assert_eq!(read(repo.join(".github/hooks/distill.json"))["hooks"]["PreToolUse"][0]["command"], "distill hook copilot");
+
+    // Second install is a no-op, not a duplicate.
+    assert!(run(&["init", "codex"]).status.success());
+    assert_eq!(read(fake_home.join(".codex/hooks.json"))["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
+
+    for agent in ["claude", "codex", "gemini", "cursor", "copilot"] {
+        assert!(run(&["init", agent, "--uninstall"]).status.success(), "{agent}");
+    }
+    assert_eq!(read(fake_home.join(".gemini/settings.json")), serde_json::json!({"theme": "Dracula"}));
+    assert_eq!(read(fake_home.join(".codex/hooks.json")), serde_json::json!({}));
+    assert!(!repo.join(".github/hooks/distill.json").exists(), "copilot file Distill created is removed");
+}
+
+#[test]
+fn every_agent_hook_answers_its_own_protocol() {
+    let h = home("protocols");
+    let cases = [
+        ("codex", r#"{"hook_event_name":"PreToolUse","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"git status"}}"#, "/hookSpecificOutput/updatedInput/command"),
+        ("copilot", r#"{"tool_name":"bash","tool_input":{"command":"git status"}}"#, "/hookSpecificOutput/updatedInput/command"),
+        ("cursor", r#"{"tool_input":{"command":"git status"}}"#, "/updated_input/command"),
+        ("gemini", r#"{"tool_name":"run_shell_command","tool_input":{"command":"git status"}}"#, "/hookSpecificOutput/tool_input/command"),
+    ];
+    for (agent, ev, ptr) in cases {
+        let o = distill(&h, &["hook", agent], Some(ev));
+        let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_else(|_| panic!("{agent}: {}", text(&o)));
+        let cmd = v.pointer(ptr).and_then(|c| c.as_str()).unwrap_or_else(|| panic!("{agent}: {v}"));
+        assert!(cmd.ends_with("run -- 'git status'"), "{agent}: {cmd}");
+    }
+    // Cursor always gets a JSON object back, even when nothing changes.
+    assert_eq!(text(&distill(&h, &["hook", "cursor"], Some(r#"{"tool_input":{"command":"echo hi"}}"#))).trim(), "{}");
+}

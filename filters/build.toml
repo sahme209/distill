@@ -1,0 +1,183 @@
+# Built-in filters for JVM, .NET, Apple, C/C++, Ruby, PHP and Elixir
+# builds and test runners.
+
+[[filter]]
+name = "maven"
+description = "Drop download and plugin banners; keep failures, errors and the result"
+commands = ["mvn", "mvnw", "./mvnw", "mvnd"]
+# Never servers or watchers: their output must stream.
+skip_if_args = ["help:", "dependency:tree", "-v", "--version", "spring-boot:run", "jetty:run", "tomcat7:run", "exec:", "quarkus:dev", "liberty:dev", "jboss-as:run", "wildfly:run"]
+unprotect = ['^\[INFO\] Tests run: \d+, Failures: 0, Errors: 0', '^\[INFO\] BUILD SUCCESS', 'Failures: 0, Errors: 0']
+collapse = [
+  { pattern = '^(?:\[INFO\] )?(?:Downloading|Downloaded|Progress) (?:from|\()', summary = "[INFO] ({count} download lines)", scope = "all", min = 2 },
+  { pattern = '^\[INFO\] Tests run: \d+, Failures: 0, Errors: 0, Skipped: \d+, Time elapsed', summary = "[INFO] {count} test classes passed (collapsed)", scope = "all", min = 2 },
+  { pattern = '^\[INFO\] Running \S+$', summary = "[INFO] ({count} test classes run)", scope = "all", min = 2 },
+]
+drop = [
+  '^\[INFO\] -{20,}',
+  '^\[INFO\] --- .* ---$',
+  '^\[INFO\] Building .* \[\d+/\d+\]$',
+  '^\[INFO\]\s*$',
+  '^\[INFO\] Scanning for projects',
+  '^\[INFO\] (?:Nothing to compile|No sources to compile|Using auto detected provider|Skipping execution|skip non existing resourceDirectory|Copying \d+ resources?)',
+  '^\[INFO\] (?:T E S T S|Results:)$',
+  '^-{20,}$',
+]
+success_keep = ['^\[INFO\] BUILD SUCCESS', '^\[INFO\] Total time:', '^\[INFO\] Tests run:', '^\[INFO\] Installing ', '^\[INFO\] Building jar']
+max_lines = 150
+head = 60
+tail = 60
+
+[[filter]]
+name = "gradle"
+description = "Collapse task lines and downloads; keep failures and the result"
+commands = ["gradle", "gradlew", "./gradlew"]
+skip_if_args = ["--version", "-v", "dependencies", "tasks", "--continuous", "-t", "bootRun", "run", "appRun", "quarkusDev", "installDebug"]
+unprotect = ['^> Task \S+( UP-TO-DATE| NO-SOURCE| FROM-CACHE| SKIPPED)?$', '^BUILD SUCCESSFUL']
+collapse = [
+  { pattern = '^> Task \S+( UP-TO-DATE| NO-SOURCE| FROM-CACHE| SKIPPED)?$', summary = "> ({count} tasks ran or were up to date)", scope = "all", min = 3 },
+  { pattern = '^Download(?:ing)? https?://', summary = "({count} downloads)", scope = "all", min = 2 },
+  { pattern = '^\S+ > \S+ PASSED$', summary = "… {count} tests PASSED (collapsed)", scope = "all", min = 3 },
+]
+drop = ['^\s*$', '^<-+> \d+% ', '^Starting a Gradle Daemon', '^Daemon will be stopped', '^Reusing configuration cache', '^Configuration cache entry']
+success_keep = ['^BUILD SUCCESSFUL', '^\d+ actionable tasks?:']
+max_lines = 150
+head = 60
+tail = 60
+
+[[filter]]
+name = "sbt"
+description = "Collapse resolution and passing tests"
+commands = ["sbt test", "sbt compile", "sbt clean", "sbt package", "sbt assembly", "sbt testOnly"]
+unprotect = ['^\[info\] - .*$', '^\[success\]']
+collapse = [
+  { pattern = '^\[info\] (?:Resolving|Fetching|Updating|Loading|loading|welcome to sbt|compiling)', summary = "[info] ({count} setup lines)", scope = "all", min = 2 },
+  { pattern = '^\[info\] - ', summary = "[info] … {count} tests passed (collapsed)", scope = "all", min = 3 },
+]
+max_lines = 150
+
+[[filter]]
+name = "dotnet"
+description = "Drop restore and banner chatter; keep errors, warnings and the result"
+commands = ["dotnet build", "dotnet test", "dotnet restore", "dotnet publish", "dotnet pack", "msbuild"]
+skip_if_args = ["--logger", "-v:diag", "--verbosity:diag"]
+unprotect = ['^\s*Passed[! ]', '\b0 Warning\(s\)', '\b0 Error\(s\)', 'Failed:\s+0,']
+collapse = [
+  { pattern = '^\s*(?:Determining projects to restore|Restored |All projects are up-to-date|Restoring packages)', summary = "  (restore: {count} lines)", scope = "all", min = 2 },
+  { pattern = '^\s*\S+ -> /', summary = "  ({count} build outputs)", scope = "all", min = 2 },
+  { pattern = '^\s*Passed \S', summary = "  … {count} tests Passed (collapsed)", scope = "all", min = 3 },
+]
+drop = ['^MSBuild version ', '^Microsoft \(R\)', '^Copyright \(C\)', '^Welcome to \.NET', '^\s*$', '^Build started ', '^Time Elapsed ']
+success_keep = ['^Build succeeded', '^\s*\d+ Warning\(s\)', '^\s*\d+ Error\(s\)', '^Passed!', '^Test Run Successful', '^Total tests:']
+max_lines = 150
+
+[[filter]]
+name = "swift"
+description = "Collapse compile steps; keep diagnostics and test failures"
+commands = ["swift build", "swift test", "swift package resolve", "swift package update"]
+unprotect = ["^Test Case '.*' passed", '^\s*✔ Test ', "^Test Suite '.*' passed"]
+collapse = [
+  { pattern = '^\[\s*\d+\s*/\s*\d+\s*\](?:\s|$)', summary = "({count} build steps)", scope = "all", min = 3 },
+  { pattern = '^\s*builtin-Swift\S+ \S+$', summary = "({count} compile-step lines)", scope = "all", min = 2 },
+  { pattern = "^Test Case '.*' (?:started|passed)", summary = "… {count} test cases started/passed (collapsed)", scope = "all", min = 3 },
+  { pattern = '^\s*(?:✔|􀟈) Test ', summary = "… {count} tests passed (collapsed)", scope = "all", min = 3 },
+  { pattern = '^(?:Fetching|Fetched|Computing version|Computed|Creating working copy|Working copy|Resolving|Resolved) ', summary = "({count} package resolution lines)", scope = "all", min = 2 },
+]
+drop = ['^Building for (?:debugging|production)\.\.\.$', '^\s*$']
+fold_repeats = true
+max_lines = 150
+
+[[filter]]
+name = "xcodebuild"
+description = "Drop the command-line noise; keep errors, warnings, failures and results"
+fold_repeats = true
+commands = ["xcodebuild", "xcrun xcodebuild"]
+skip_if_args = ["-list", "-showsdks", "-showBuildSettings", "-version", "-json"]
+unprotect = ["^Test Case '.*' passed", "^Test Suite '.*' passed"]
+collapse = [
+  { pattern = '^\s*(?:cd|export|builtin-|/Applications/Xcode[^ ]*\.app/|/usr/bin/|write-file|Write|CpResource|CompileC|CompileSwift|SwiftCompile|SwiftDriver|SwiftEmitModule|Ld|ProcessInfoPlistFile|CodeSign|CopySwiftLibs|PhaseScriptExecution|GenerateDSYMFile|Touch|RegisterWithLaunchServices|Validate|ProcessProductPackaging|CreateBuildDirectory|MkDir|SymLink|Copy|ExtractAppIntentsMetadata|LinkStoryboards|CompileStoryboard|CompileAssetCatalog|ScanDependencies|ClangStatCache|EmitSwiftModule|SwiftMergeGeneratedHeaders)\b', summary = "({count} build-step lines)", scope = "all", min = 3 },
+  { pattern = "^Test Case '.*' (?:started|passed)", summary = "… {count} test cases started/passed (collapsed)", scope = "all", min = 3 },
+]
+drop = ['^\s*$', '^Command line invocation:', '^User defaults from command line:', '^Build settings from command line:', '^Prepare packages$', '^ComputeTargetDependencyGraph$', '^GatherProvisioningInputs$', '^CreateBuildDescription$', '^note: Building targets in dependency order', '^note: Target dependency graph']
+max_lines = 150
+head = 60
+tail = 60
+
+[[filter]]
+name = "c-compiler"
+description = "Keep every diagnostic with its caret; collapse repeated include notes"
+fold_repeats = true
+commands = ["gcc", "g++", "cc", "c++", "clang", "clang++", "javac", "rustc", "nvcc", "zig build", "zig cc"]
+collapse = [
+  { pattern = '^In file included from ', summary = "({count} include-chain lines)", scope = "run", min = 3 },
+  { pattern = '^\s+from \S+:\d+[,:]$', summary = "  ({count} more include-chain lines)", scope = "run", min = 3 },
+]
+max_lines = 150
+
+[[filter]]
+name = "ctest"
+description = "Collapse passing tests; keep failures and the summary"
+commands = ["ctest"]
+unprotect = ['^\s*\d+/\d+ Test\s+#\d+: .* Passed', '100% tests passed']
+collapse = [
+  { pattern = '^\s*\d+/\d+ Test\s+#\d+: .* Passed', summary = "… {count} tests Passed (collapsed)", scope = "all", min = 3 },
+  { pattern = '^\s*Start\s+\d+: ', summary = "({count} test starts)", scope = "all", min = 3 },
+]
+drop = ['^Test project ', '^\s*$']
+max_lines = 120
+
+[[filter]]
+name = "ruby-test"
+description = "Collapse progress dots and passing examples; keep failures with backtraces"
+commands = ["rspec", "bundle exec rspec", "bin/rspec", "rake test", "bundle exec rake test", "rails test", "bin/rails test"]
+unprotect = ['^\s+\d+ examples?, 0 failures', '^\d+ runs, \d+ assertions, 0 failures, 0 errors', '^Finished in ']
+collapse = [
+  { pattern = '^[.*]+$', summary = "({count} progress rows)", scope = "all", min = 1 },
+]
+drop = ['^\s*$', '^# Running:$', '^Randomized with seed \d+']
+max_lines = 150
+head = 60
+tail = 70
+
+[[filter]]
+name = "php-test"
+description = "Collapse progress rows; keep failures, diffs and the summary"
+commands = ["phpunit", "vendor/bin/phpunit", "pest", "vendor/bin/pest", "paratest", "vendor/bin/paratest", "php artisan test", "composer test"]
+unprotect = ['^OK \(\d+ tests?, \d+ assertions?\)', '^\s*✓ ', '^\s*PASS ']
+collapse = [
+  { pattern = '^[.SIRDW]+\s+\d+ / \d+ \(\s*\d+%\)$', summary = "({count} progress rows)", scope = "all", min = 1 },
+  { pattern = '^\s*✓ ', summary = "  ✓ {count} passing tests (collapsed)", scope = "all", min = 3 },
+  { pattern = '^\s*PASS\s', summary = "PASS {count} test files (collapsed)", scope = "all", min = 2 },
+]
+drop = ['^PHPUnit \d', '^Runtime:\s', '^Configuration:\s', '^\s*$']
+max_lines = 150
+head = 60
+tail = 70
+
+[[filter]]
+name = "mix"
+description = "Collapse compile and passing-test noise (Elixir)"
+commands = ["mix compile", "mix test", "mix deps.get", "mix deps.compile"]
+unprotect = ['^\d+ tests?, 0 failures']
+collapse = [
+  { pattern = '^(?:==> \S+|Compiling \d+ files? \(\.ex\)|Generated \S+ app|\* (?:Getting|Updating) )', summary = "({count} compile/deps lines)", scope = "all", min = 3 },
+  { pattern = '^\.+$', summary = "({count} progress rows)", scope = "all", min = 1 },
+]
+max_lines = 150
+
+[[filter]]
+name = "package-install"
+description = "Collapse per-package lines from system and language package managers"
+commands = [
+  "bundle install", "bundle update", "gem install",
+  "composer install", "composer update", "composer require",
+  "brew install", "brew upgrade", "brew reinstall", "brew update", "brew bundle",
+  "apt-get install", "apt install", "apt-get update", "apt update", "dnf install", "yum install", "apk add",
+  "conda install", "mamba install", "conda env create", "pipx install",
+  "dotnet add package", "go get", "go install", "cargo binstall", "deno install",
+]
+collapse = [
+  { pattern = '^\s*(?:Using|Fetching|Installing|Downloading|Downloaded|Resolving|Bundle complete|Fetching gem metadata|Fetching source index|Gathering|Locking|Writing lock file|Generating optimized autoload|Package operations|- (?:Installing|Downloading|Updating|Upgrading|Locking|Removing) |Get:\d+|Hit:\d+|Ign:\d+|Reading |Building dependency tree|Unpacking|Setting up|Selecting previously|Preparing to unpack|Processing triggers|Collecting|Solving environment|Executing transaction|Verifying transaction|Preparing transaction|go: (?:downloading|finding|extracting)|==> (?:Fetching|Downloading|Pouring|Installing|Caveats|Summary|Running|Upgrading|Checking)|🍺|Already downloaded|Removing:)', summary = "   (installer: {count} progress lines, e.g. \"{first}\")", scope = "all", min = 3 },
+]
+drop = ['^#+\s+\d+(?:\.\d+)?%$', '^\s*$', '^\s*\d+%\s*\[', '^Progress: ']
+max_lines = 80

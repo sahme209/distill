@@ -2,11 +2,13 @@
 
 [[filter]]
 name = "cargo-build"
+fold_repeats = true
 description = "Collapse Compiling/Downloading progress; keep every diagnostic"
 commands = ["cargo build", "cargo check", "cargo clippy", "cargo doc", "cargo install", "cargo update", "cargo fetch"]
 collapse = [
   { pattern = '^\s*(Compiling|Checking|Downloaded|Downloading|Fresh|Locking|Adding|Updating|Documenting|Blocking|Packaging|Verifying|Unpacking|Installing|Removing|Upgrading)\s', summary = "   (cargo: {count} progress lines, e.g. \"{first}\")", scope = "all", min = 3 },
 ]
+success_keep = ['^\s*(Finished|Installed|Replaced|Updating|Locking|Documenting|Generated|Packaged)\s', '^\s*\(cargo: ']
 max_lines = 150
 head = 100
 tail = 30
@@ -19,12 +21,14 @@ unprotect = ['^test .+ \.\.\. ok$', '^test result: ok\.', '^\s+PASS \[']
 replace = [{ pattern = '^(\s*Running .+?) \(.*\)$', with = "$1" }]
 collapse = [
   { pattern = '^\s*(Compiling|Checking|Downloaded|Downloading|Fresh|Locking|Updating|Blocking)\s', summary = "   (cargo: {count} progress lines)", scope = "all", min = 3 },
-  { pattern = '^test .+ \.\.\. ok$', summary = "test … {count} passed (names collapsed)", min = 3 },
+  { pattern = '^test .+ \.\.\. ok$', summary = "test … {count} passed (names collapsed)", scope = "all", min = 3 },
   { pattern = '^\s+PASS \[', summary = "   PASS … {count} tests (collapsed)", min = 3 },
   { pattern = '^test .+ \.\.\. ignored', summary = "test … {count} ignored", min = 3 },
 ]
+success_keep = ['^test result:', '^\s+Summary \[', '^\s+Starting \d+ tests']
 drop = [
-  '^running 0 tests$',
+  '^\s*Finished `',
+  '^running \d+ tests?$',
   '^test result: ok\. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out',
   '^\s+Doc-tests \S+$',
   '^$',

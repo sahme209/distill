@@ -1,0 +1,37 @@
+$ swift build
+# exit: 1
+Building for debugging...
+[Planning 1 / 66]
+[Planning deferred tasks]
+[27 / 50]
+[28 / 51] calc
+[32 / 55] calc
+error: SwiftCompile normal arm64 /Users/dev/projects/calc-swift/Sources/calc/calc.swift failed with a nonzero exit code. Command line:     cd /Users/dev/projects
+    builtin-SwiftPerFileCompile calc.swift
+/Users/dev/projects/calc-swift/Sources/calc/calc.swift:2:41: [1;31merror: [1;39minitializer 'init(_:radix:uppercase:)' requires that 'String' conform to 'BinaryInteger'[0;0m
+[0;36m1 |[0;0m public func add(_ a: Int, _ b: Int) -> Int { a + b }
+[0;36m2 |[0;0m public func cents(_ v: Int) -> String { String(format: "%d.%d", v / 100, v % 100) }
+  [0;36m|[0;0m                                         `- [1;31merror: [1;39minitializer 'init(_:radix:uppercase:)' requires that 'String' conform to 'BinaryInteger'[0;0m
+[0;36m3 |[0;0m 
+
+Swift.String.init:2:8: [1;39mnote: [1;39mwhere 'T' = 'String'[0;0m
+[0;36m1 |[0;0m struct String {
+[0;36m2 |[0;0m public init<T>(_ value: T, radix: Int = 10, uppercase: Bool = false) where T : BinaryInteger}
+  [0;36m|[0;0m        `- [1;39mnote: [1;39mwhere 'T' = 'String'[0;0m
+[0;36m3 |[0;0m 
+
+/Users/dev/projects/calc-swift/Sources/calc/calc.swift:2:47: [1;31merror: [1;39mincorrect argument labels in call (have 'format:_:_:', expected '_:radix:uppercase:')[0;0m
+[0;36m1 |[0;0m public func add(_ a: Int, _ b: Int) -> Int { a + b }
+[0;36m2 |[0;0m public func cents(_ v: Int) -> String { String(format: "%d.%d", v / 100, v % 100) }
+  [0;36m|[0;0m                                               `- [1;31merror: [1;39mincorrect argument labels in call (have 'format:_:_:', expected '_:radix:uppercase:')[0;0m
+[0;36m3 |[0;0m 
+
+/Users/dev/projects/calc-swift/Sources/calc/calc.swift:2:76: [1;31merror: [1;39mtype 'Int' cannot be used as a boolean; test for '!= 0' instead[0;0m
+[0;36m1 |[0;0m public func add(_ a: Int, _ b: Int) -> Int { a + b }
+[0;36m2 |[0;0m public func cents(_ v: Int) -> String { String(format: "%d.%d", v / 100, v % 100) }
+  [0;36m|[0;0m                                                                            `- [1;31merror: [1;39mtype 'Int' cannot be used as a boolean; test for '!= 0' instead[0;0m
+[0;36m3 |[0;0m 
+Failed frontend command:
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c -primary-file /Users/dev/projects/calc-swift/Sources/calc/calc.swift -emit-dependencies-path /Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/Objects-normal/arm64/calc.d -emit-const-values-path /Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/Objects-normal/arm64/calc.swiftconstvalues -emit-reference-dependencies-path /Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/Objects-normal/arm64/calc.swiftdeps -serialize-diagnostics-path /Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/Objects-normal/arm64/calc.dia -target arm64-apple-macos12.0 -disable-cross-import-overlay-search -load-resolved-plugin /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftMacros.dylib\#/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftMacros -disable-implicit-swift-modules -Xcc -fno-implicit-modules -Xcc -fno-implicit-module-maps -explicit-swift-module-map-file /Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/Objects-normal/arm64/calc-dependencies-1.json -Xllvm -aarch64-use-tbi -enable-objc-interop -stack-check -sdk /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk -I /Users/dev/projects/calc-swift/.build/out/Products/Debug -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib -F /Users/dev/projects/calc-swift/.build/out/Products/Debug -F /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks -module-cache-path /Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules -color-diagnostics -Xcc -fcolor-diagnostics -enable-testing -g -debug-info-format\=dwarf -dwarf-version\=4 -swift-version 5 -Onone -D SWIFT_PACKAGE -D DEBUG -D SWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE -D Xcode -serialize-debugging-options -enable-experimental-feature DebugDescriptionMacro -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/dev/projects/calc-swift/.build/out/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/dev/projects -enable-anonymous-context-mangled-names -file-compilation-dir /Users/dev/projects -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -Xcc -ivfsstatcache -Xcc /Users/dev/projects/calc-swift/.build/out/SDKStatCaches.noindex/macosx27.2-26B118-a0facfad118c1a7a18f0aad9463f6549a7ff82d74745d5ef33555b35c4238456.sdkstatcache -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -Xcc -I/Users/dev/projects/calc-swift/.build/out/Products/Debug/include -Xcc -I/Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/DerivedSources-normal/arm64 -Xcc -I/Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/DerivedSources/arm64 -Xcc -I/Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/DerivedSources -Xcc -DSWIFT_PACKAGE -Xcc -DDEBUG\=1 -no-auto-bridging-header-chaining -module-name calc -package-name sw -const-gather-protocols-file /Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/Objects-normal/arm64/calc_const_extract_protocols.json -disable-clang-spi -clang-target arm64-apple-macos27.2 -target-sdk-version 27.2 -target-sdk-name macosx27.2 -in-process-plugin-server-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -parse-as-library -o /Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/Objects-normal/arm64/calc.o -debug-module-path /Users/dev/projects/calc-swift/.build/out/Intermediates.noindex/calc.build/Debug/calc-t.build/Objects-normal/arm64/calc.swiftmodule -index-unit-output-path /calc.build/Debug/calc-t.build/Objects-normal/arm64/calc.o -index-store-path /Users/dev/projects/calc-swift/.build/out -index-system-modules
+error: Build failed
+error: fatalError

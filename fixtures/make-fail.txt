@@ -1,0 +1,78 @@
+$ make
+# exit: 2
+cc -Wall -Wextra -c util.c -o util.o
+cc -Wall -Wextra -c mod1.c -o mod1.o
+mod1.c:3:21: warning: unused variable 'unused1' [-Wunused-variable]
+    3 | int f1(int x) { int unused1 = x; return add(x, 1); }
+      |                     ^~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod10.c -o mod10.o
+mod10.c:3:22: warning: unused variable 'unused10' [-Wunused-variable]
+    3 | int f10(int x) { int unused10 = x; return add(x, 10); }
+      |                      ^~~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod11.c -o mod11.o
+mod11.c:3:22: warning: unused variable 'unused11' [-Wunused-variable]
+    3 | int f11(int x) { int unused11 = x; return add(x, 11); }
+      |                      ^~~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod12.c -o mod12.o
+mod12.c:3:22: warning: unused variable 'unused12' [-Wunused-variable]
+    3 | int f12(int x) { int unused12 = x; return add(x, 12); }
+      |                      ^~~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod2.c -o mod2.o
+mod2.c:3:21: warning: unused variable 'unused2' [-Wunused-variable]
+    3 | int f2(int x) { int unused2 = x; return add(x, 2); }
+      |                     ^~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod3.c -o mod3.o
+mod3.c:3:21: warning: unused variable 'unused3' [-Wunused-variable]
+    3 | int f3(int x) { int unused3 = x; return add(x, 3); }
+      |                     ^~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod4.c -o mod4.o
+mod4.c:3:21: warning: unused variable 'unused4' [-Wunused-variable]
+    3 | int f4(int x) { int unused4 = x; return add(x, 4); }
+      |                     ^~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod5.c -o mod5.o
+mod5.c:3:21: warning: unused variable 'unused5' [-Wunused-variable]
+    3 | int f5(int x) { int unused5 = x; return add(x, 5); }
+      |                     ^~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod6.c -o mod6.o
+mod6.c:3:21: warning: unused variable 'unused6' [-Wunused-variable]
+    3 | int f6(int x) { int unused6 = x; return add(x, 6); }
+      |                     ^~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod7.c -o mod7.o
+mod7.c:3:21: warning: unused variable 'unused7' [-Wunused-variable]
+    3 | int f7(int x) { int unused7 = x; return add(x, 7); }
+      |                     ^~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod8.c -o mod8.o
+mod8.c:3:21: warning: unused variable 'unused8' [-Wunused-variable]
+    3 | int f8(int x) { int unused8 = x; return add(x, 8); }
+      |                     ^~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c mod9.c -o mod9.o
+mod9.c:3:21: warning: unused variable 'unused9' [-Wunused-variable]
+    3 | int f9(int x) { int unused9 = x; return add(x, 9); }
+      |                     ^~~~~~~
+1 warning generated.
+cc -Wall -Wextra -c main.c -o main.o
+main.c:4:11: error: incompatible integer to pointer conversion initializing 'char *' with an expression of type 'int' [-Wint-conversion]
+    4 |     char *name = 42;
+      |           ^      ~~
+main.c:5:25: error: too few arguments to function call, expected 2, have 1
+    5 |     printf("%d\n", add(1));
+      |                    ~~~  ^
+./util.h:1:5: note: 'add' declared here
+    1 | int add(int a, int b);
+      |     ^   ~~~~~~~~~~~~
+main.c:6:12: error: use of undeclared identifier 'undefined_var'
+    6 |     return undefined_var;
+      |            ^~~~~~~~~~~~~
+3 errors generated.
+make: *** [main.o] Error 1

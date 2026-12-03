@@ -32,6 +32,7 @@ tail = 30
 
 [[filter]]
 name = "js-build"
+fold_repeats = true
 description = "Budget bundler/compiler output; keep every error"
 commands = ["npm run build", "pnpm build", "pnpm run build", "yarn build", "bun run build", "tsc", "npx tsc", "next build", "npx next build", "vite build", "npx vite build", "npm run lint", "eslint", "npx eslint"]
 collapse = [
@@ -39,3 +40,44 @@ collapse = [
 ]
 drop = ['^\s*$', '^> \S+@\S+ ']
 max_lines = 120
+
+[[filter]]
+name = "playwright"
+description = "Collapse passing specs and retries; keep failures with their error and trace"
+commands = ["playwright test", "npx playwright test", "pnpm playwright test", "pnpm exec playwright test", "yarn playwright test", "bunx playwright test"]
+skip_if_args = ["--ui", "--debug", "--headed", "--reporter=json", "--reporter=html"]
+unprotect = ['^\s*(?:✓|✔|ok)\s+\d+\s']
+collapse = [
+  { pattern = '^\s*(?:✓|✔|ok)\s+\d+\s', summary = "  ✓ {count} passing tests (collapsed)", scope = "all", min = 3 },
+  { pattern = '^\s*-\s+\d+\s.*\(skipped\)|^\s*-\s+\d+\s\[', summary = "  - {count} skipped", scope = "all", min = 2 },
+]
+drop = ['^\s*$', '^Running \d+ tests? using \d+ workers?', '^\s*To open last HTML report run:', '^\s*npx playwright show-report']
+max_lines = 150
+head = 80
+tail = 50
+
+[[filter]]
+name = "monorepo"
+description = "turbo / nx / lerna: collapse cache hits and per-task prefixes"
+commands = ["turbo run", "turbo build", "turbo test", "turbo lint", "npx turbo", "nx run", "nx run-many", "nx affected", "npx nx", "lerna run", "npx lerna run"]
+skip_if_args = ["--watch", "dev", "serve", "start"]
+collapse = [
+  { pattern = '(?:cache hit, replaying (?:logs|output)|\[existing outputs match the cache, left as is\]|Nx read the output from the cache)', summary = "({count} cache hits)", scope = "all", min = 2 },
+  { pattern = '^\s*•\s+(?:Packages in scope|Running \S+ in \d+ packages|Remote caching)', summary = "({count} turbo header lines)", scope = "all", min = 2 },
+]
+drop = ['^\s*$']
+max_lines = 150
+head = 80
+tail = 50
+
+[[filter]]
+name = "deno"
+description = "Deno test/check/lint: collapse passing tests and download lines"
+commands = ["deno test", "deno check", "deno lint", "deno fmt --check", "deno task test", "deno task build"]
+unprotect = [' \.\.\. ok \(', '^ok \| \d+ passed \| 0 failed']
+collapse = [
+  { pattern = ' \.\.\. ok \(', summary = "… {count} tests ok (collapsed)", scope = "all", min = 3 },
+  { pattern = '^(?:Download|Check) (?:https?|file|npm|jsr):', summary = "({count} download/check lines)", scope = "all", min = 2 },
+]
+drop = ['^\s*$']
+max_lines = 150

@@ -5,11 +5,13 @@ This page is for security reviewers and for teams working with sensitive data
 
 ## What Distill does
 
-Distill is a local command-line program. Claude Code calls it through a
-`PreToolUse` hook before running a shell command. For a short list of known
-commands (git, test runners, builds, search, file listings), it rewrites
-`cmd` to `distill run -- 'cmd'`. Distill runs the command, shortens the output,
-and prints the result, which is what Claude Code then reads.
+Distill is a local command-line program. An AI coding agent (Claude Code,
+Codex, and experimentally Copilot, Cursor and Gemini CLI) calls it through a
+pre-tool hook before running a shell command. For known commands (git, test
+runners, builds, linters, installers, search, file listings), it rewrites
+`cmd` to `distill run -- 'cmd'`. Distill runs exactly that command, with no
+arguments added or removed, shortens the output, and prints the result, which
+is what the agent then reads.
 
 ## Data flow
 
@@ -59,13 +61,23 @@ it for a whole session, set `DISTILL_DISABLE=1`.
 
 ## Safety properties
 
-- **It can't approve or run anything on its own.** The hook never returns a
-  permission decision, so Claude Code's allow, ask and deny rules apply
-  exactly as before.
+- **It can't approve or run anything on its own.** The hooks never approve
+  a command, so each agent's allow, ask and deny rules apply exactly as
+  before. One protocol detail: Codex rejects a rewrite unless the hook
+  answers `permissionDecision: "allow"`. In Codex that field only accepts
+  the rewritten input; Codex's own approval policy and sandbox still run on
+  the rewritten command afterwards (verified in Codex's source,
+  `codex-rs/core/src/tools/registry.rs`). For Gemini CLI, Distill answers
+  `ask_user`, so you confirm each rewritten command.
+- **It runs your exact command.** No flags are added, removed or changed.
 - **It wraps conservatively.** It never wraps pipelines, redirects, `;`, `&`,
   subshells, command substitution, `sudo`, `eval`, multi-line scripts, shell
   functions or aliases, or commands asking for machine-readable output
-  (`--json`, `--porcelain`, `-z`, `--format`, `-o json`).
+  (`--json`, `--porcelain`, `-z`, `--format`, `-o json`). Servers, watchers
+  and interactive tools (`docker compose up` without `-d`,
+  `mvn spring-boot:run`, `aws configure`, `top`) and commands that print a
+  response body or source code (`curl URL`, `prettier file.js`) are left
+  alone; the test suite checks a list of these.
 - **It doesn't change behavior.** The exit code, working directory,
   environment and stdin are preserved. If Distill fails or hits an internal
   error, the raw output is printed instead.

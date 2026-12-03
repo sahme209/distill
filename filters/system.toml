@@ -1,0 +1,51 @@
+# Built-in filters for downloads, transfers and system listings.
+
+[[filter]]
+name = "curl-download"
+description = "curl saving to a file: strip the progress meter, keep errors"
+commands = ["curl"]
+# Only when the body goes to a file. A body on stdout reaches the agent intact.
+require_args = ["-o", "-O", "--output", "--remote-name", "--remote-name-all", "-Lo", "-LO", "-fLo", "-fLO", "-sLo", "-sLO"]
+skip_if_args = ["--output-dir=-", "-w", "--write-out"]
+drop = [
+  '^\s*%\s+Total\s+%\s+Received',
+  '^\s*Dload\s+Upload',
+  '^\s*\d+\s+[\d.]+[kMG]?\s+\d+\s+[\d.]+[kMG]?\s+\d+\s+\d+\s+[\d.]+[kMG]?\s+\d+\s+(?:--:--:--|\d+:\d+:\d+)',
+  '^\s*#{2,}[ #]*\s*[\d.]+%$',
+  '^\s*$',
+]
+max_lines = 60
+
+[[filter]]
+name = "file-transfer"
+description = "wget, rsync, scp, rclone, cloud copy: collapse progress rows"
+commands = ["wget", "rsync", "scp", "aria2c", "gsutil cp", "gsutil rsync", "azcopy copy", "azcopy sync", "rclone copy", "rclone sync", "aws s3 cp", "aws s3 sync"]
+# `wget -O-` prints the body: leave it alone.
+skip_if_args = ["-O-", "-qO-", "--output-document=-"]
+collapse = [
+  { pattern = '^\s*\d+[KMG]?\s+[. ]{10,}', summary = "({count} wget progress rows)", scope = "all", min = 2 },
+  { pattern = '^\s*[\d,.]+[KMG]?\s+\d+%\s+[\d.]+[kKMG]B/s\s+\S+', summary = "({count} rsync progress lines)", scope = "all", min = 2 },
+  { pattern = '^(?:Completed|upload:|download:|copy:) ', summary = "({count} transfer lines, e.g. \"{first}\")", scope = "all", min = 4 },
+]
+drop = ['^\s*$', '^Resolving \S+ \(\S+\)\.\.\. ', '^Connecting to \S+ ', '^HTTP request sent, awaiting response']
+max_lines = 80
+
+[[filter]]
+name = "process-list"
+description = "Budget process and disk listings; keep the header"
+commands = ["ps", "df", "du", "lsof", "netstat", "ss", "launchctl list", "systemctl list-units", "brew list", "pip list", "pip3 list", "npm ls", "pnpm ls", "gem list", "brew outdated", "pip freeze"]
+skip_if_args = ["--json", "-j", "--format"]
+protect_errors = false
+keep = ['Permission denied', 'No such file', 'command not found']
+max_line_len = 220
+max_lines = 80
+head = 70
+tail = 5
+
+[[filter]]
+name = "service-status"
+description = "Keep the status block and errors; budget the trailing log lines"
+commands = ["systemctl status", "service", "launchctl print", "brew services list", "brew services info", "supervisorctl status"]
+max_lines = 60
+head = 25
+tail = 25
