@@ -55,9 +55,9 @@ pub fn distill(cfg: &Config, spec: &FilterSpec, raw_bytes: &[u8], exit: i32, sav
     let pct = 100 - (out_tokens * 100 / raw_tokens.max(1));
     match &id {
         Some(id) => text.push_str(&format!(
-            "[distill: ~{raw_tokens} → ~{out_tokens} tokens (-{pct}%) · full output: distill show {id}]\n"
+            "[distill: -{pct}% of ~{raw_tokens} tokens · full output: distill show {id}]\n"
         )),
-        None => text.push_str(&format!("[distill: ~{raw_tokens} → ~{out_tokens} tokens (-{pct}%)]\n")),
+        None => text.push_str(&format!("[distill: -{pct}% of ~{raw_tokens} tokens]\n")),
     }
     Ok(Distilled { out_lines: lines.len(), text, raw_tokens, out_tokens, raw_lines, id, changed: true })
 }

@@ -191,7 +191,11 @@ fn init_installs_and_removes_for_every_agent() {
     };
     let read = |p: PathBuf| -> serde_json::Value { serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap() };
 
-    for agent in ["claude", "codex", "gemini", "cursor", "copilot"] {
+    // Existing Vibe hooks and Droid settings hooks must survive too.
+    std::fs::create_dir_all(fake_home.join(".vibe")).unwrap();
+    std::fs::write(fake_home.join(".vibe/hooks.toml"), "[[hooks]]\nname = \"mine\"\ntype = \"pre_tool\"\nmatch = \"*\"\ncommand = \"true\"\n").unwrap();
+    let all = ["claude", "codex", "gemini", "cursor", "copilot", "droid", "trae", "vibe", "antigravity"];
+    for agent in all {
         let o = run(&["init", agent]);
         assert!(o.status.success(), "{agent}: {}", String::from_utf8_lossy(&o.stderr));
     }
@@ -203,14 +207,28 @@ fn init_installs_and_removes_for_every_agent() {
     assert_eq!(c["version"], 1);
     assert_eq!(c["hooks"]["preToolUse"][0]["command"], "distill hook cursor");
     assert_eq!(read(repo.join(".github/hooks/distill.json"))["hooks"]["PreToolUse"][0]["command"], "distill hook copilot");
+    let d = read(fake_home.join(".factory/hooks.json"));
+    assert_eq!(d["PreToolUse"][0]["matcher"], "Execute");
+    assert_eq!(d["PreToolUse"][0]["hooks"][0]["command"], "distill hook droid");
+    let t = read(fake_home.join(".trae/hooks.json"));
+    assert_eq!((t["version"].clone(), t["hooks"]["PreToolUse"][0]["matcher"].clone()), (1.into(), "RunCommand".into()));
+    let v: toml::Value = toml::from_str(&std::fs::read_to_string(fake_home.join(".vibe/hooks.toml")).unwrap()).unwrap();
+    assert_eq!(v["hooks"].as_array().unwrap().len(), 2);
+    assert_eq!(v["hooks"][1]["command"].as_str(), Some("distill hook vibe"));
+    let a = read(fake_home.join(".gemini/config/plugins/distill/hooks.json"));
+    assert_eq!(a["distill-rewrite"]["PreToolUse"][0]["matcher"], "run_command");
 
     // Second install is a no-op, not a duplicate.
     assert!(run(&["init", "codex"]).status.success());
     assert_eq!(read(fake_home.join(".codex/hooks.json"))["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
 
-    for agent in ["claude", "codex", "gemini", "cursor", "copilot"] {
+    for agent in all {
         assert!(run(&["init", agent, "--uninstall"]).status.success(), "{agent}");
     }
+    let v: toml::Value = toml::from_str(&std::fs::read_to_string(fake_home.join(".vibe/hooks.toml")).unwrap()).unwrap();
+    assert_eq!(v["hooks"].as_array().unwrap().len(), 1, "the user's own Vibe hook stays");
+    assert!(!fake_home.join(".gemini/config/plugins/distill").exists());
+    assert_eq!(read(fake_home.join(".factory/hooks.json")), serde_json::json!({}));
     assert_eq!(read(fake_home.join(".gemini/settings.json")), serde_json::json!({"theme": "Dracula"}));
     assert_eq!(read(fake_home.join(".codex/hooks.json")), serde_json::json!({}));
     assert!(!repo.join(".github/hooks/distill.json").exists(), "copilot file Distill created is removed");
@@ -224,6 +242,10 @@ fn every_agent_hook_answers_its_own_protocol() {
         ("copilot", r#"{"tool_name":"bash","tool_input":{"command":"git status"}}"#, "/hookSpecificOutput/updatedInput/command"),
         ("cursor", r#"{"tool_input":{"command":"git status"}}"#, "/updated_input/command"),
         ("gemini", r#"{"tool_name":"run_shell_command","tool_input":{"command":"git status"}}"#, "/hookSpecificOutput/tool_input/command"),
+        ("droid", r#"{"tool_name":"Execute","tool_input":{"command":"git status"}}"#, "/hookSpecificOutput/updatedInput/command"),
+        ("trae", r#"{"tool_name":"RunCommand","tool_input":{"command":"git status"}}"#, "/hookSpecificOutput/updatedInput/command"),
+        ("vibe", r#"{"tool_name":"bash","tool_input":{"command":"git status"}}"#, "/hook_specific_output/tool_input/command"),
+        ("antigravity", r#"{"toolCall":{"name":"run_command","args":{"CommandLine":"git status"}}}"#, "/overwrite/CommandLine"),
     ];
     for (agent, ev, ptr) in cases {
         let o = distill(&h, &["hook", agent], Some(ev));
@@ -233,4 +255,6 @@ fn every_agent_hook_answers_its_own_protocol() {
     }
     // Cursor always gets a JSON object back, even when nothing changes.
     assert_eq!(text(&distill(&h, &["hook", "cursor"], Some(r#"{"tool_input":{"command":"echo hi"}}"#))).trim(), "{}");
+    let pass = text(&distill(&h, &["hook", "antigravity"], Some(r#"{"toolCall":{"name":"run_command","args":{"CommandLine":"echo hi"}}}"#)));
+    assert_eq!(pass.trim(), r#"{"decision":"allow"}"#);
 }

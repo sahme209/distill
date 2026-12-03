@@ -73,6 +73,7 @@ max_lines = 150
 
 [[filter]]
 name = "swift"
+drop_warning_frames = true
 description = "Collapse compile steps; keep diagnostics and test failures"
 commands = ["swift build", "swift test", "swift package resolve", "swift package update"]
 unprotect = ["^Test Case '.*' passed", '^\s*✔ Test ', "^Test Suite '.*' passed"]
@@ -89,6 +90,7 @@ max_lines = 150
 
 [[filter]]
 name = "xcodebuild"
+drop_warning_frames = true
 description = "Drop the command-line noise; keep errors, warnings, failures and results"
 fold_repeats = true
 commands = ["xcodebuild", "xcrun xcodebuild"]
@@ -105,6 +107,7 @@ tail = 60
 
 [[filter]]
 name = "c-compiler"
+drop_warning_frames = true
 description = "Keep every diagnostic with its caret; collapse repeated include notes"
 fold_repeats = true
 commands = ["gcc", "g++", "cc", "c++", "clang", "clang++", "javac", "rustc", "nvcc", "zig build", "zig cc"]

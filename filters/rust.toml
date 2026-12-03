@@ -6,9 +6,10 @@ fold_repeats = true
 description = "Collapse Compiling/Downloading progress; keep every diagnostic"
 commands = ["cargo build", "cargo check", "cargo clippy", "cargo doc", "cargo install", "cargo update", "cargo fetch"]
 collapse = [
-  { pattern = '^\s*(Compiling|Checking|Downloaded|Downloading|Fresh|Locking|Adding|Updating|Documenting|Blocking|Packaging|Verifying|Unpacking|Installing|Removing|Upgrading)\s', summary = "   (cargo: {count} progress lines, e.g. \"{first}\")", scope = "all", min = 3 },
+  { pattern = '^\s*(Compiling|Checking|Downloaded|Downloading|Fresh|Locking|Adding|Updating|Documenting|Blocking|Packaging|Verifying|Unpacking|Installing|Removing|Upgrading)\s', summary = "cargo: {count} crates/steps", scope = "all", min = 3 },
 ]
-success_keep = ['^\s*(Finished|Installed|Replaced|Updating|Locking|Documenting|Generated|Packaged)\s', '^\s*\(cargo: ']
+drop_warning_frames = true
+success_keep = ['^\s*(Finished|Installed|Replaced|Documenting|Generated|Packaged)\s', '^cargo: \d+ ']
 max_lines = 150
 head = 100
 tail = 30
@@ -18,7 +19,12 @@ name = "cargo-test"
 description = "Summarise passing tests; keep failures, panics and the final result"
 commands = ["cargo test", "cargo nextest run"]
 unprotect = ['^test .+ \.\.\. ok$', '^test result: ok\.', '^\s+PASS \[']
-replace = [{ pattern = '^(\s*Running .+?) \(.*\)$', with = "$1" }]
+replace = [
+  { pattern = '^(\s*Running .+?) \(.*\)$', with = "$1" },
+  # Passing summaries only: `ok. 15 passed; 0 failed; 0 ignored; …` -> `ok. 15 passed; …`.
+  # Failure summaries are never edited.
+  { pattern = '^(test result: ok\. \d+ passed); 0 failed; 0 ignored; 0 measured; 0 filtered out;', with = "$1;" },
+]
 collapse = [
   { pattern = '^\s*(Compiling|Checking|Downloaded|Downloading|Fresh|Locking|Updating|Blocking)\s', summary = "   (cargo: {count} progress lines)", scope = "all", min = 3 },
   { pattern = '^test .+ \.\.\. ok$', summary = "test … {count} passed (names collapsed)", scope = "all", min = 3 },
@@ -28,6 +34,9 @@ collapse = [
 success_keep = ['^test result:', '^\s+Summary \[', '^\s+Starting \d+ tests']
 drop = [
   '^\s*Finished `',
+  '^\s*Compiling \S+ v\S+',
+  '^note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace$',
+  '^failures:$',
   '^running \d+ tests?$',
   '^test result: ok\. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out',
   '^\s+Doc-tests \S+$',

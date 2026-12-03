@@ -74,8 +74,8 @@ impl<'a> Compiled<'a> {
     pub fn new(spec: &'a FilterSpec) -> Result<Compiled<'a>> {
         if let Some(p) = &spec.processor {
             anyhow::ensure!(
-                p == "grep_group" || p == "path_group",
-                "unknown processor {p:?} (known: grep_group, path_group)"
+                p == "grep_group" || p == "path_group" || p == "git_status",
+                "unknown processor {p:?} (known: grep_group, path_group, git_status)"
             );
         }
         if let Some(m) = &spec.on_failure {
@@ -136,6 +136,7 @@ impl<'a> Compiled<'a> {
         match self.spec.processor.as_deref() {
             Some("grep_group") => lines = grep_group(lines, self.spec.group_limit.unwrap_or(8)),
             Some("path_group") => lines = path_group(lines),
+            Some("git_status") => lines = git_status(lines),
             _ => {}
         }
 
@@ -157,6 +158,9 @@ impl<'a> Compiled<'a> {
 
         if !keep_all {
             lines.retain(|l| l.protected || !self.drop.iter().any(|r| r.is_match(&l.text)));
+            if self.spec.drop_warning_frames {
+                lines = drop_warning_frames(lines);
+            }
             for (r, rule) in &self.collapse {
                 lines = collapse(lines, r, rule);
             }
@@ -316,7 +320,136 @@ fn path_group(lines: Vec<Line>) -> Vec<Line> {
     }
     for dir in order {
         let (no, names) = groups.remove(&dir).unwrap_or_default();
-        out.push(Line::new(format!("  {dir}/ ({}): {}", names.len(), names.join(" ")), no, false));
+        // `a.rs b.rs c.rs` -> `(3 × .rs): a b c` when every name shares it.
+        let ext = names[0].rsplit_once('.').map(|(_, e)| e).filter(|e| !e.is_empty() && e.len() <= 6);
+        let shared = names.len() >= 3
+            && ext.is_some_and(|e| names.iter().all(|n| n.rsplit_once('.').is_some_and(|(b, x)| x == e && !b.is_empty())));
+        let text = match ext.filter(|_| shared) {
+            Some(e) => {
+                let stems: Vec<&str> = names.iter().map(|n| &n[..n.len() - e.len() - 1]).collect();
+                format!("  {dir}/ ({} × .{e}): {}", names.len(), stems.join(" "))
+            }
+            None => format!("  {dir}/ ({}): {}", names.len(), names.join(" ")),
+        };
+        out.push(Line::new(text, no, false));
+    }
+    out
+}
+
+/// Long-form `git status` to porcelain-style short lines:
+/// `## main...origin/main [ahead 2]`, `A  staged.rs`, ` M changed.rs`,
+/// `?? new/`. Anything it doesn't recognise is kept as is.
+fn git_status(lines: Vec<Line>) -> Vec<Line> {
+    static ENTRY: OnceLock<Regex> = OnceLock::new();
+    let entry = ENTRY.get_or_init(|| {
+        Regex::new(r"^\t(?:(new file|modified|deleted|renamed|copied|typechange|both modified|both added|both deleted|added by us|added by them|deleted by us|deleted by them):\s+)?(.+)$").unwrap()
+    });
+    #[derive(PartialEq)]
+    enum Sec {
+        None,
+        Staged,
+        Unstaged,
+        Untracked,
+        Unmerged,
+        Ignored,
+    }
+    let mut sec = Sec::None;
+    let mut out: Vec<Line> = Vec::with_capacity(lines.len());
+    let mut branch: Option<usize> = None;
+    for l in lines {
+        let t = l.text.as_str();
+        if let Some(b) = t.strip_prefix("On branch ") {
+            branch = Some(out.len());
+            out.push(Line::new(format!("## {b}"), l.no, l.protected));
+            continue;
+        }
+        if let Some(i) = branch {
+            let up = |s: &str| s.trim_end_matches('.').trim_matches('\'').to_string();
+            let tail = if let Some(r) = t.strip_prefix("Your branch is up to date with ") {
+                Some(format!("...{}", up(r)))
+            } else if let Some(r) = t.strip_prefix("Your branch is ahead of ") {
+                r.split_once(" by ").map(|(u, n)| format!("...{} [ahead {}]", up(u), n.split_whitespace().next().unwrap_or("?")))
+            } else if let Some(r) = t.strip_prefix("Your branch is behind ") {
+                r.split_once(" by ").map(|(u, n)| format!("...{} [behind {}]", up(u), n.split_whitespace().next().unwrap_or("?")))
+            } else {
+                None
+            };
+            if let Some(tail) = tail {
+                out[i].text.push_str(&tail);
+                continue;
+            }
+        }
+        match t {
+            "Changes to be committed:" => {
+                sec = Sec::Staged;
+                continue;
+            }
+            "Changes not staged for commit:" => {
+                sec = Sec::Unstaged;
+                continue;
+            }
+            "Untracked files:" => {
+                sec = Sec::Untracked;
+                continue;
+            }
+            "Unmerged paths:" => {
+                sec = Sec::Unmerged;
+                continue;
+            }
+            "Ignored files:" => {
+                sec = Sec::Ignored;
+                continue;
+            }
+            _ => {}
+        }
+        if let (Some(c), false) = (entry.captures(t), sec == Sec::None) {
+            let kind = c.get(1).map_or("", |m| m.as_str());
+            let path = &c[2];
+            let code = match kind {
+                "new file" => 'A',
+                "modified" => 'M',
+                "deleted" => 'D',
+                "renamed" => 'R',
+                "copied" => 'C',
+                "typechange" => 'T',
+                _ => 'U',
+            };
+            let text = match sec {
+                Sec::Staged => format!("{code}  {path}"),
+                Sec::Unstaged => format!(" {code} {path}"),
+                Sec::Untracked => format!("?? {path}"),
+                Sec::Ignored => format!("!! {path}"),
+                Sec::Unmerged => format!("UU {path} ({kind})"),
+                Sec::None => unreachable!(),
+            };
+            out.push(Line::new(text, l.no, l.protected || sec == Sec::Unmerged));
+            continue;
+        }
+        out.push(l);
+    }
+    out
+}
+
+/// After a warning (not an error), drop the code frame that follows it
+/// (`  3 | code`, `    |  ^~~~`). Error frames are kept.
+fn drop_warning_frames(lines: Vec<Line>) -> Vec<Line> {
+    static FRAME: OnceLock<Regex> = OnceLock::new();
+    static WARN: OnceLock<Regex> = OnceLock::new();
+    static ERR: OnceLock<Regex> = OnceLock::new();
+    let frame = FRAME.get_or_init(|| Regex::new(r"^\s*(?:\d+\s*)?\|(?:\s|$)|^\s*[\^~]+\s*$|^\s*=\s+(?:note|help):").unwrap());
+    let warn = WARN.get_or_init(|| Regex::new(r"(?i)\bwarning\b").unwrap());
+    let err = ERR.get_or_init(|| Regex::new(r"(?i)\berror\b").unwrap());
+    let mut out = Vec::with_capacity(lines.len());
+    let mut in_warning = false;
+    for l in lines {
+        if frame.is_match(&l.text) && l.gap.is_none() {
+            if in_warning && !err.is_match(&l.text) {
+                continue;
+            }
+        } else {
+            in_warning = warn.is_match(&l.text) && !err.is_match(&l.text);
+        }
+        out.push(l);
     }
     out
 }
@@ -418,17 +551,12 @@ fn elide(lines: Vec<Line>, r: &Regex, rule: &ElideRule) -> Vec<Line> {
 /// Successful run: keep summary lines and protected lines; everything else
 /// is announced by a single pointer to the full output.
 fn success_only(lines: Vec<Line>, keep: &[Regex]) -> Vec<Line> {
-    let total = lines.iter().filter(|l| l.gap.is_none() && !l.text.trim().is_empty()).count();
-    let kept: Vec<Line> = lines
+    lines
         .into_iter()
         .filter(|l| l.gap.is_none() && (l.protected || keep.iter().any(|r| r.is_match(&l.text))))
-        .collect();
-    let dropped = total.saturating_sub(kept.len());
-    let mut out = kept;
-    if dropped > 0 {
-        out.push(gap_line(0, 0, dropped));
-    }
-    out
+        .collect()
+    // No marker: the footer already points at the full output, and the
+    // dropped lines are by definition not errors.
 }
 
 /// Keep the first copy of each non-trivial line that repeats anywhere in
@@ -704,7 +832,7 @@ name = "t"
 commands = []
 success_keep = ['^result:']"#);
         let raw = "step 1\nstep 2\nwarning: slow disk\nresult: ok\n";
-        assert_eq!(run(&s, raw, 0), "warning: slow disk\nresult: ok\n… 2 lines omitted (distill show abc123)\n");
+        assert_eq!(run(&s, raw, 0), "warning: slow disk\nresult: ok\n");
         assert_eq!(run(&s, raw, 1), raw, "a failed run keeps everything");
     }
 

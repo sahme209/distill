@@ -2,7 +2,8 @@
 
 **Lossless, error-safe output compression for AI coding agents.**
 
-AI coding agents (Claude Code, Codex, Copilot, Cursor, Gemini CLI) read every byte a shell command
+AI coding agents (Claude Code, Codex, Copilot, Cursor, Gemini CLI, Droid, Trae,
+Vibe, Antigravity) read every byte a shell command
 prints, and they pay for it in tokens, context window, and attention. Most of
 that output is noise: progress bars, `Compiling foo v1.2.3` ×200, 400 lines of
 `test ... ok`, the same directory prefix on every `find` result, git's
@@ -14,22 +15,18 @@ full output so the agent can pull back any part of it with one command.
 
 ```
 $ cargo test          # 65 lines of raw output; this is what the agent sees instead
-   Compiling calc v0.1.0 (/Users/dev/projects/calc)
      Running unittests src/lib.rs
 test … 41 passed (names collapsed)
 test tests::cents_are_padded ... FAILED
-failures:
 ---- tests::cents_are_padded stdout ----
 thread 'tests::cents_are_padded' (351584) panicked at src/lib.rs:50:37:
 assertion `left == right` failed
   left: 105
  right: 150
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-failures:
     tests::cents_are_padded
 test result: FAILED. 41 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 error: test failed, to rerun pass `--lib`
-[distill: ~752 → ~212 tokens (-72%) · full output: distill show 3fa9c1]
+[distill: -79% of ~752 tokens · full output: distill show 3fa9c1]
 ```
 
 ## Results
@@ -39,28 +36,28 @@ captures, 2 hand-written in the same shape; see [fixtures/README.md](fixtures/RE
 
 | Fixture | Command | Tokens before | Tokens after | Saved | Error lines kept |
 |---|---|---:|---:|---:|---:|
-| cargo-build | `cargo build` | 534 | 56 | 90% | – |
-| cargo-test-fail | `cargo test` | 752 | 212 | 72% | 5/5 |
-| cargo-test-pass | `cargo test` | 389 | 49 | 87% | – |
-| find-files | `find … -name "*.rs"` | 7,570 | 1,195 | 84% | – |
+| cargo-build | `cargo build` | 534 | 35 | 93% | – |
+| cargo-test-fail | `cargo test` | 752 | 158 | 79% | 5/5 |
+| cargo-test-pass | `cargo test` | 389 | 18 | 95% | – |
+| find-files | `find … -name "*.rs"` | 7,570 | 1,001 | 87% | – |
 | git-log | `git log -n 25` | 8,036 | 1,875 | 77% | – |
-| git-show | `git show <sha>` | 6,133 | 4,553 | 26% | – |
-| git-status | `git status` | 173 | 61 | 65% | – |
+| git-show | `git show <sha>` | 6,133 | 4,487 | 27% | – |
+| git-status | `git status` | 173 | 44 | 75% | – |
 | grep-recursive | `grep -rn "fn new" …` | 12,993 | 6,058 | 53% | – |
 | jest-fail | `npx jest --verbose` | 1,161 | 336 | 71% | 4/4 |
-| ls-long | `ls -la /opt/homebrew/bin` | 5,758 | 1,765 | 69% | – |
-| make-fail | `make` (clang, 12 warnings, 3 errors) | 1,356 | 1,036 | 24% | 29/29 |
+| ls-long | `ls -la /opt/homebrew/bin` | 5,758 | 1,339 | 77% | – |
+| make-fail | `make` (clang, 12 warnings, 3 errors) | 1,356 | 604 | 55% | 29/29 |
 | npm-install | `npm install` | 553 | 73 | 87% | – |
 | pip-install | `pip install …` | 1,179 | 251 | 79% | – |
 | pytest-fail | `python -m pytest -v` | 3,246 | 323 | 90% | 8/8 |
 | swift-build-fail | `swift build` | 2,702 | 713 | 74% | 10/10 |
 | swift-error-flood | `swift test` (30 repeated errors) | 18,476 | 3,202 | 83% | 64/64 |
 | swift-test-fail | `swift test` | 1,854 | 414 | 78% | 8/8 |
-| **Total** | | **72,865** | **22,172** | **70%** | **128/128** |
+| **Total** | | **72,865** | **20,931** | **71%** | **128/128** |
 
 - **Every error line survives.** The test suite fails if a single protected
   line goes missing from any fixture, so this can't silently regress.
-- **Fast.** The hook decides in a median **11 ms** (p90 14 ms) per command,
+- **Fast.** The hook decides in a median **11 ms** (p90 12 ms) per command,
   including process start, on an Apple-silicon Mac.
 - Token counts are estimates. A real tokenizer takes too long to load inside
   a per-command hook, so Distill uses a BPE-shaped heuristic.
@@ -75,10 +72,10 @@ where RTK still wins: [docs/COMPARISON.md](docs/COMPARISON.md).
 
 | | Distill | RTK |
 |---|---:|---:|
-| Tokens saved, recorded outputs (9 comparable) | **78%** | 8% |
-| Tokens saved, live commands in a real repo (8) | **84%** | 79% |
+| Tokens saved, recorded outputs (9 comparable) | **80%** | 8% |
+| Tokens saved, live commands in a real repo (8) | **86%** | 79% |
 | Error lines kept | **116/116** | 109/116 |
-| Hook time, median | **11 ms** | 37 ms |
+| Hook time, median | **11 ms** | 32 ms |
 | Changes the command you approved | **never** | often |
 
 ## How it works
@@ -129,7 +126,7 @@ implementation, written from scratch, with different design choices:
 | **Recall** | Every omitted span names its exact line range. `distill show <id> --lines A-B` or `--grep REGEX` fetches just that part. |
 | **Prompt overhead** | None. No instruction file is added to `CLAUDE.md`/`AGENTS.md`; the footer explains itself the moment it appears. |
 | **What it wraps** | Only plain commands it fully understands (optionally after `cd dir &&`). Never pipelines, redirects, subshells, `sudo`, shell functions/aliases (in Claude Code, `rg` is a shell function!), servers, watchers, interactive tools, or `--json`/`--porcelain`/`-z`/`--format`/`-o json` output. |
-| **Permissions** | The hooks never approve a command, so every agent's allow/ask/deny rules and sandbox apply as before. |
+| **Permissions** | The hooks never approve a command, so every agent's allow/ask/deny rules and sandbox apply as before. Agents check their rules against the *rewritten* command, so Distill reads those rules first and leaves a command alone whenever the rewrite would change the verdict: a `deny` on `git push` can't be dodged, and an `allow` on `pip install *` keeps running without a prompt. Rules are read for Claude Code, Codex, Copilot (incl. VS Code auto-approve), Cursor, Gemini CLI and Droid; Trae, Vibe and Antigravity keep theirs where Distill can't read them, so there the rewritten command is what their rules see. |
 | **Network** | None. No telemetry, no update checks, no proxy. The only process it starts is `/bin/sh` for your own command. |
 | **Filters** | 100% declarative TOML, built-ins included: 54 filters for 171 programs. Override any built-in by name, add your own in `~/.config/distill/filters/`, test them with `distill try` and `distill bench`. |
 | **Repo trust** | Per-project filters (`.distill/filters.toml`) are opt-in, so a repository you clone can't decide what your agent sees. |
@@ -140,8 +137,10 @@ implementation, written from scratch, with different design choices:
 Requires Rust 1.87+.
 
 ```bash
-cargo install --path .
+cargo install --git https://github.com/sahme209/distill
 ```
+
+Or from a clone: `cargo install --path .`
 
 If your shell then says `command not found: distill`, add Cargo's bin folder to
 your PATH once and open a new terminal:
@@ -164,6 +163,10 @@ distill init claude
 | GitHub Copilot (VS Code, CLI) | `distill init copilot` | `.github/hooks/distill.json` in the current repo | experimental |
 | Cursor | `distill init cursor` | `~/.cursor/hooks.json` | experimental |
 | Gemini CLI | `distill init gemini` | `~/.gemini/settings.json` | experimental |
+| Factory Droid | `distill init droid` | `~/.factory/hooks.json` (or `settings.json` if your hooks live there) | experimental |
+| Trae | `distill init trae` | `~/.trae/hooks.json` | experimental |
+| Mistral Vibe | `distill init vibe` | `~/.vibe/hooks.toml` | experimental |
+| Google Antigravity | `distill init antigravity` | plugin in `~/.gemini/config/plugins/distill/` | experimental |
 
 "Experimental" means the hook follows the agent's documented protocol and is
 covered by tests, but hasn't been tried in that agent by hand yet. With
@@ -187,13 +190,13 @@ distill init claude --uninstall
 |---|---|
 | `distill run -- '<cmd>'` | Run a command and print distilled output (what the hook calls) |
 | `distill show <id> [--lines A-B] [--grep RE] [--head N] [--tail N]` | Print stored full output, or a slice of it |
-| `distill rewrite '<cmd>'` | Show what the hook would do with a command, and which filter applies |
+| `distill rewrite [--agent A] '<cmd>'` | Show what the hook would do with a command, which filter applies, and whether a permission rule keeps it unchanged |
 | `distill gain [--days N]` | Token savings in the terminal, by filter and by project |
 | `distill report [-o file.html]` | Self-contained HTML savings report ([sample](docs/sample-report.html)) |
 | `distill filters [--check FILE]` | List filters, or validate a filter file |
 | `distill try -i out.txt [--exit N] -- '<cmd>'` | Distill saved output as if the command had printed it |
 | `distill bench <dir> [--compare DIR --label NAME]` | Benchmark a folder of fixtures, optionally against another tool's outputs; exits non-zero if an error line is lost |
-| `distill init <agent> [--uninstall] [--print]` | Install or remove the hook for `claude`, `codex`, `copilot`, `cursor` or `gemini` |
+| `distill init <agent> [--uninstall] [--print]` | Install or remove the hook for `claude`, `codex`, `copilot`, `cursor`, `gemini`, `droid`, `trae`, `vibe` or `antigravity` |
 
 ## Built-in filters
 
@@ -228,7 +231,14 @@ min_tokens = 80               # smaller outputs pass through untouched
 max_lines = 120               # default line budget
 disabled_filters = ["ls"]     # switch built-ins off by name
 trust_project_filters = false # load .distill/filters.toml from repos
+relay_allow_rules = false     # see below
 ```
+
+`relay_allow_rules`: when one of *your own* allow rules matches the original
+command but not `distill run -- …`, Distill normally leaves that command
+alone, so it keeps running without a prompt but isn't shortened. With this on,
+Distill rewrites it and tells the agent the command is allowed, citing your
+rule. Off by default, because it means the hook sends an approval.
 
 Stored outputs live in `~/.local/share/distill/store/`, readable only by you
 (files 0600, folder 0700), and are deleted after `retention_days`. The savings
@@ -246,7 +256,8 @@ src/
   filters.rs   TOML filter specs, loading, override order, matching
   engine.rs    the pipeline: normalize → protect → process → rules → budget
   run.rs       executes the command, stores raw output, prints the result
-  hook.rs      agent hooks: Claude Code, Codex, Copilot, Cursor, Gemini CLI
+  hook.rs      agent hooks: one reply format per agent (9 agents)
+  permissions.rs  reads each agent's allow/ask/deny rules; skips rewrites that would change a verdict
   init.rs      installs/uninstalls a hook in each agent's config file
   store.rs     recall store, retention, stats log
   gain.rs      terminal and HTML savings reports
@@ -261,14 +272,14 @@ docs/          design notes, filter guide, RTK comparison, sample report
 ## Development
 
 ```bash
-cargo test                     # 34 unit + end-to-end tests, including the fixture benchmark
+cargo test                     # 45 unit + end-to-end tests, including the fixture benchmark
 cargo clippy --all-targets
 cargo run -- bench fixtures    # the results table above
 ```
 
 ## Roadmap
 
-- Try the experimental Copilot, Cursor and Gemini CLI hooks in each agent and mark them stable
+- Try the experimental hooks (Copilot, Cursor, Gemini CLI, Droid, Trae, Vibe, Antigravity) in each agent by hand and mark them stable
 - Real-output fixtures for the JVM, .NET, Ruby, PHP and infra filters (today they are tested on matching rules only)
 - Streaming mode for long-running commands (today, servers, watchers and unknown streaming commands are left alone)
 - Optional exact token counts with a real tokenizer, outside the hook's hot path

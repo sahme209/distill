@@ -6,7 +6,8 @@ This page is for security reviewers and for teams working with sensitive data
 ## What Distill does
 
 Distill is a local command-line program. An AI coding agent (Claude Code,
-Codex, and experimentally Copilot, Cursor and Gemini CLI) calls it through a
+Codex, and experimentally Copilot, Cursor, Gemini CLI, Factory Droid, Trae,
+Mistral Vibe and Google Antigravity) calls it through a
 pre-tool hook before running a shell command. For known commands (git, test
 runners, builds, linters, installers, search, file listings), it rewrites
 `cmd` to `distill run -- 'cmd'`. Distill runs exactly that command, with no
@@ -61,14 +62,33 @@ it for a whole session, set `DISTILL_DISABLE=1`.
 
 ## Safety properties
 
-- **It can't approve or run anything on its own.** The hooks never approve
-  a command, so each agent's allow, ask and deny rules apply exactly as
-  before. One protocol detail: Codex rejects a rewrite unless the hook
+- **It can't approve or run anything on its own.** By default the hooks
+  never approve a command, so each agent's allow, ask and deny rules apply
+  exactly as before. One protocol detail: Codex rejects a rewrite unless the hook
   answers `permissionDecision: "allow"`. In Codex that field only accepts
   the rewritten input; Codex's own approval policy and sandbox still run on
   the rewritten command afterwards (verified in Codex's source,
   `codex-rs/core/src/tools/registry.rs`). For Gemini CLI, Distill answers
-  `ask_user`, so you confirm each rewritten command.
+  `ask_user`, so you confirm each rewritten command. Antigravity's protocol
+  needs `decision: "allow"` on every reply; there it means "don't block",
+  and Antigravity's own permission check runs afterwards.
+- **Your permission rules keep working.** Agents match their allow, ask and
+  deny rules against the command the hook hands back, so a plain rewrite
+  could slip past a `deny` on `git push` or turn an allowed command into a
+  prompt. Before rewriting, Distill reads the agent's rules and compares the
+  verdict for the original and the rewritten command; if they differ, the
+  command runs unchanged. Sources: Claude Code (managed, user, project and
+  local `settings.json`), Copilot (the same, plus VS Code
+  `chat.tools.terminal.autoApprove`), Codex (`rules/*.rules`), Cursor
+  (`cli-config.json`, `.cursor/cli.json`), Gemini CLI (`tools.exclude`,
+  `tools.allowed`, …) and Droid (`commandAllowlist`, `commandDenylist`). If
+  any of these files exists but can't be read or parsed, Distill doesn't
+  rewrite at all (fails closed). Trae, Vibe and Antigravity keep no rules in
+  files Distill can read, so there their rules see the rewritten command.
+  `distill rewrite --agent <agent> '<cmd>'` shows the decision.
+- **Approvals are opt-in.** Apart from the protocol details above, a hook
+  only ever sends an approval when you set `relay_allow_rules = true`, and
+  then only when your own allow rule matches the original command.
 - **It runs your exact command.** No flags are added, removed or changed.
 - **It wraps conservatively.** It never wraps pipelines, redirects, `;`, `&`,
   subshells, command substitution, `sudo`, `eval`, multi-line scripts, shell

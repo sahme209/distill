@@ -41,12 +41,13 @@ distill try -i /tmp/plan.txt -- 'terraform plan'
 | `skip_if_args` | list | `[]` | Don't apply if any argument starts with one of these. Use it for watchers, servers and interactive modes (`--watch`, `spring-boot:run`, `configure`). |
 | `require_args` | list | `[]` | Only apply if some argument starts with one of these. `prettier --check` should be distilled, but `prettier file.js` prints source code and must not be. |
 | `priority` | int | `0` | Higher wins when several filters match. Otherwise the longest match wins. |
-| `processor` | string | none | `"grep_group"` (group consecutive `file:line:text` rows under one header per file; other lines stay where they are) or `"path_group"` (group paths by directory). |
+| `processor` | string | none | `"grep_group"` (group consecutive `file:line:text` rows under one header per file; other lines stay where they are), `"path_group"` (group paths by directory; directories with several files of one extension print `(N × .rs): a b c`) or `"git_status"` (long `git status` → short `XY path` lines plus the branch line; conflicts are protected). |
 | `group_limit` | int | `8` | Matches kept per file for `grep_group`. |
 | `replace` | list of `{pattern, with}` | `[]` | Regex rewrite applied to every line. |
 | `drop` | list | `[]` | Remove matching lines (except protected ones). |
 | `elide` | list | `[]` | `{pattern, min = 10, keep = 3}`. A run of `min`+ matching lines keeps its first `keep` lines, then an exact pointer: `… 1967 lines omitted (distill show 3fa9c1 --lines 9-1975)`. Used for long deleted hunks in diffs. Protected lines are never elided. |
-| `success_keep` | list | `[]` | When the command exits 0, keep only matching lines plus protected ones; the rest becomes one pointer to the full output. `cargo test` that passes becomes its `test result:` line. A failing run is never trimmed this way. |
+| `success_keep` | list | `[]` | When the command exits 0, keep only matching lines plus protected ones; the footer points to the full output. `cargo test` that passes becomes its `test result:` line. A failing run is never trimmed this way. |
+| `drop_warning_frames` | bool | `false` | Drop the code frame (`  12 |     code`, `^~~~`, `= note:`) printed under a *warning*. The warning line itself, and every frame under an error, stay. |
 | `fold_repeats` | bool | `false` | Identical lines that repeat anywhere in the output (the same note or code frame printed once per error) keep their first copy, marked `(xN in total)`. Every unique line, such as each error's own `file:line`, stays. |
 | `collapse` | list | `[]` | `{pattern, summary, scope = "run" or "all", min = 2, force = false}`. Placeholders: `{count}`, `{first}`, `{last}`, `{1}`. `force` lets a rule fold protected lines (for example, 50 identical deprecation warnings). |
 | `keep` | list | `[]` | Extra patterns to protect. |

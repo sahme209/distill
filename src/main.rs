@@ -6,6 +6,7 @@ mod filters;
 mod gain;
 mod hook;
 mod init;
+mod permissions;
 mod run;
 mod shell;
 mod store;
@@ -56,6 +57,9 @@ enum Cmd {
     },
     /// Show what the hook would turn a command into
     Rewrite {
+        /// Check this agent's permission rules (default: claude)
+        #[arg(long, default_value = "claude", value_parser = hook::AGENTS)]
+        agent: String,
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
     },
@@ -101,7 +105,7 @@ enum Cmd {
         #[arg(long)]
         check: Option<PathBuf>,
     },
-    /// Install the hook for an agent: claude, codex (stable); copilot, cursor, gemini (experimental)
+    /// Install the hook for an agent: claude, codex (stable); copilot, cursor, gemini, droid, trae, vibe, antigravity (experimental)
     Init {
         #[arg(value_parser = hook::AGENTS)]
         agent: String,
@@ -140,14 +144,35 @@ fn dispatch(cmd: Cmd) -> Result<i32> {
             let reg = Registry::load(&cfg);
             Ok(hook::run(&agent, &reg))
         }
-        Cmd::Rewrite { command } => {
+        Cmd::Rewrite { agent, command } => {
             let reg = Registry::load(&cfg);
             let cmd = command.join(" ");
             let filter = shell::analyze(&cmd).and_then(|a| reg.find(&a).map(|f| f.name.clone()));
             match (hook::rewrite(&reg, &cmd), filter) {
                 (Some(new), Some(f)) => {
+                    let blocked: Vec<&str> = hook::AGENTS
+                        .iter()
+                        .copied()
+                        .filter(|a| !permissions::same_verdict(a, None, &cmd, &new))
+                        .collect();
+                    if let Err(permissions::Unreadable(path)) = permissions::check(&agent, None, &cmd, &new) {
+                        println!("{cmd}");
+                        eprintln!("(unchanged for {agent}: can't read {}; Distill doesn't rewrite until it can check your rules)", path.display());
+                        return Ok(1);
+                    }
+                    if blocked.contains(&agent.as_str()) {
+                        println!("{cmd}");
+                        eprintln!(
+                            "(unchanged for {agent}: one of its permission rules treats this command differently \
+                             from the rewritten one, so the agent decides on the original as usual)"
+                        );
+                        return Ok(1);
+                    }
                     println!("{new}");
                     eprintln!("(filter: {f})");
+                    if !blocked.is_empty() {
+                        eprintln!("(not rewritten in {} because of their permission rules)", blocked.join(", "));
+                    }
                     Ok(0)
                 }
                 _ => {

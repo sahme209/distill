@@ -108,6 +108,10 @@ pub struct FilterSpec {
     /// as each error's own `file:line`, are never affected.
     #[serde(default)]
     pub fold_repeats: bool,
+    /// Drop the code frame printed under a *warning* (errors keep theirs).
+    /// The warning line itself, with file and line, always stays.
+    #[serde(default)]
+    pub drop_warning_frames: bool,
     /// When output has more lines than this, keep head + tail + protected lines.
     #[serde(default)]
     pub max_lines: Option<usize>,

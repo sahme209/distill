@@ -44,6 +44,7 @@ max_lines = 150
 
 [[filter]]
 name = "make"
+drop_warning_frames = true
 fold_repeats = true
 description = "Collapse compiler command lines; keep diagnostics"
 commands = ["make", "gmake", "cmake --build", "ninja"]
