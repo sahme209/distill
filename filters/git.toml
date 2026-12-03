@@ -1,0 +1,78 @@
+# Built-in Git filters.
+
+[[filter]]
+name = "git-status"
+description = "Drop git's how-to hints; one short line per changed file"
+commands = ["git status"]
+protect_errors = false
+keep = ['^(fatal|error):', 'both modified', 'Unmerged', 'conflict']
+replace = [
+  { pattern = '^\t(?:modified):\s+(.*)$', with = "  M $1" },
+  { pattern = '^\t(?:new file):\s+(.*)$', with = "  A $1" },
+  { pattern = '^\t(?:deleted):\s+(.*)$', with = "  D $1" },
+  { pattern = '^\t(?:renamed):\s+(.*)$', with = "  R $1" },
+  { pattern = '^\t(?:typechange):\s+(.*)$', with = "  T $1" },
+  { pattern = '^\t(?:both modified):\s+(.*)$', with = "  U $1 (conflict)" },
+  { pattern = '^\t(.*)$', with = "  $1" },
+]
+drop = [
+  '^\s*\(use "git .*\)$',
+  '^\s*\(commit or discard the untracked or modified content in submodules\)$',
+  '^no changes added to commit',
+  '^nothing added to commit but untracked files present',
+  '^$',
+]
+max_lines = 80
+head = 60
+tail = 10
+
+[[filter]]
+name = "git-log"
+description = "Short hashes, no e-mail addresses, no blank lines"
+commands = ["git log", "git reflog"]
+protect_errors = false
+replace = [
+  { pattern = '^commit ([0-9a-f]{9})[0-9a-f]{31}(.*)$', with = "commit $1$2" },
+  { pattern = '^Author:\s+(.*?)\s*<[^>]*>$', with = "Author: $1" },
+  { pattern = '^Date:\s+', with = "Date: " },
+  { pattern = '^    ', with = "  " },
+]
+drop = ['^$', '^Merge: ']
+max_lines = 100
+head = 90
+tail = 5
+
+[[filter]]
+name = "git-diff"
+description = "Remove diff plumbing headers; keep every changed line up to the budget"
+commands = ["git diff", "git show"]
+protect_errors = false
+skip_if_args = ["--stat", "--name-only", "--name-status", "--numstat", "--shortstat", "--check"]
+replace = [
+  { pattern = '^\+\+\+ b/(.*)$', with = "=== $1" },
+  { pattern = '^\+\+\+ /dev/null$', with = "=== (deleted)" },
+]
+drop = ['^diff --git ', '^index [0-9a-f]+\.\.[0-9a-f]+', '^--- (a/|/dev/null)']
+dedupe = false
+max_lines = 300
+head = 220
+tail = 60
+
+[[filter]]
+name = "git-remote"
+description = "Drop object-counting progress from push/pull/fetch/clone"
+commands = ["git push", "git pull", "git fetch", "git clone"]
+drop = [
+  '^(remote: )?(Enumerating|Counting|Compressing|Writing|Receiving|Resolving|Total|Delta compression|Unpacking|Finding sources)\b',
+  '^remote:\s*$',
+]
+max_lines = 60
+
+[[filter]]
+name = "git-branch"
+description = "Budget long branch lists"
+commands = ["git branch", "git tag", "git stash list"]
+protect_errors = false
+max_lines = 60
+head = 50
+tail = 5

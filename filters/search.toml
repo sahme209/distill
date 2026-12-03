@@ -1,0 +1,14 @@
+# Built-in search filters.
+
+[[filter]]
+name = "grep"
+description = "Group matches by file, path printed once, at most 8 matches per file"
+commands = ["rg", "grep", "egrep", "git grep", "ag", "ack"]
+processor = "grep_group"
+group_limit = 8
+protect_errors = false
+dedupe = false
+max_line_len = 240
+max_lines = 150
+head = 130
+tail = 10

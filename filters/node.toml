@@ -1,0 +1,41 @@
+# Built-in JavaScript / TypeScript filters.
+
+[[filter]]
+name = "npm-install"
+description = "Fold deprecation floods, funding nags and progress noise"
+commands = ["npm install", "npm i", "npm ci", "npm update", "pnpm install", "pnpm i", "pnpm add", "yarn install", "yarn add", "bun install", "bun add"]
+collapse = [
+  { pattern = '^npm (?:WARN|warn) deprecated (\S+)', summary = "npm warn deprecated: {count} packages (e.g. {1})", scope = "all", force = true, min = 2 },
+  { pattern = '^\s*(?:Progress|Packages|Downloading|Resolving|Fetching|Linking|Building)\b', summary = "   (installer: {count} progress lines)", scope = "all", min = 2 },
+]
+drop = [
+  '^npm (notice|info|http|timing|verb|sill)\b',
+  '^\d+ packages? (are|is) looking for funding',
+  '^\s*run `npm fund` for details',
+  '^\s*$',
+]
+max_lines = 80
+
+[[filter]]
+name = "js-test"
+description = "Collapse passing tests and PASS lines; keep failures and diffs"
+commands = ["npm test", "npm run test", "pnpm test", "pnpm run test", "yarn test", "bun test", "jest", "npx jest", "vitest", "npx vitest", "npx mocha", "mocha"]
+unprotect = ['^\s*(?:✓|√|✔)\s', '^\s*PASS\s', '^\s*Tests:\s+0 failed']
+collapse = [
+  { pattern = '^\s*(?:✓|√|✔)\s', summary = "  ✓ {count} passing tests (collapsed)", scope = "all", min = 3 },
+  { pattern = '^\s*PASS\s', summary = "PASS {count} test files (collapsed)", scope = "all", min = 2 },
+]
+drop = ['^\s*$', '^> \S+@\S+ test']
+max_lines = 150
+head = 100
+tail = 30
+
+[[filter]]
+name = "js-build"
+description = "Budget bundler/compiler output; keep every error"
+commands = ["npm run build", "pnpm build", "pnpm run build", "yarn build", "bun run build", "tsc", "npx tsc", "next build", "npx next build", "vite build", "npx vite build", "npm run lint", "eslint", "npx eslint"]
+collapse = [
+  { pattern = '^\s*(?:transforming|rendering chunks|computing gzip size|Collecting page data|Generating static pages|Creating an optimized)', summary = "   (build: {count} progress lines)", scope = "all", min = 2 },
+]
+drop = ['^\s*$', '^> \S+@\S+ ']
+max_lines = 120

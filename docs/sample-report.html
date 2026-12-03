@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Distill savings report</title>
+<style>
+:root{--surface:#fff;--text:#191919;--muted:#666;--line:#e5e5e5;--series:#257de0}
+@media (prefers-color-scheme:dark){:root{--surface:#191919;--text:#efefef;--muted:#9c9c9c;--line:#333;--series:#338ced}}
+body{margin:0;background:var(--surface);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 20px}
+h1{font-size:24px;margin:0 0 4px} h2{font-size:17px;margin:36px 0 8px}
+.muted{color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:20px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.tile b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+svg{width:100%;height:auto;overflow:visible}
+.bar{fill:var(--series)} .hit:hover .bar{opacity:.8}
+.lbl,.val,.tick{fill:var(--muted);font-size:12px} .lbl{fill:var(--text)}
+.axis{stroke:var(--line)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)} th{color:var(--muted);font-weight:500}
+td:nth-child(n+2),th:nth-child(n+2){text-align:right}
+code{font-size:13px}
+#tip{position:fixed;pointer-events:none;background:var(--text);color:var(--surface);padding:6px 9px;border-radius:6px;font-size:13px;display:none;max-width:320px}
+</style></head><body><main>
+<h1>Distill savings report</h1>
+<div class="muted">last 30 days · token counts are estimates</div>
+<div class="tiles">
+<div class="tile"><span class="muted">Tokens saved</span><b>~201,673</b></div>
+<div class="tile"><span class="muted">Reduction</span><b>92.7%</b></div>
+<div class="tile"><span class="muted">Commands distilled</span><b>4 / 8</b></div>
+<div class="tile"><span class="muted">Avg overhead</span><b>2.22 ms</b></div>
+</div>
+<h2>Tokens saved by filter</h2>
+<svg viewBox='0 0 660 128' role='img' aria-label='Tokens saved by filter'><g class='hit' data-tip='find: ~191,423 tokens saved from ~200,682 (95.4%), 1 commands'><rect x='0' y='4' width='660' height='30' fill='transparent'/><text x='120' y='23' class='lbl' text-anchor='end'>find</text><path class='bar' d='M130,10 h416 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-416 z'/><text x='558' y='23' class='val'>~191,423</text></g><g class='hit' data-tip='git-log: ~7,274 tokens saved from ~9,287 (78.3%), 1 commands'><rect x='0' y='34' width='660' height='30' fill='transparent'/><text x='120' y='53' class='lbl' text-anchor='end'>git-log</text><path class='bar' d='M130,40 h11.959837637065556 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-11.959837637065556 z'/><text x='153.95983763706556' y='53' class='val'>~7,274</text></g><g class='hit' data-tip='ls: ~2,566 tokens saved from ~5,899 (43.5%), 1 commands'><rect x='0' y='64' width='660' height='30' fill='transparent'/><text x='120' y='83' class='lbl' text-anchor='end'>ls</text><path class='bar' d='M130,70 h1.6300444565177639 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-1.6300444565177639 z'/><text x='143.63004445651777' y='83' class='val'>~2,566</text></g><g class='hit' data-tip='cargo-test: ~410 tokens saved from ~561 (73.1%), 1 commands'><rect x='0' y='94' width='660' height='30' fill='transparent'/><text x='120' y='113' class='lbl' text-anchor='end'>cargo-test</text><path class='bar' d='M130,100 h0 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-0 z'/><text x='140' y='113' class='val'>~410</text></g></svg>
+<h2>Tokens saved per day</h2>
+<p class=muted>Needs at least two days of data.</p>
+<h2>By filter</h2>
+<table><tr><th>Filter</th><th>Commands</th><th>Tokens in</th><th>Tokens out</th><th>Saved</th><th>Rate</th></tr><tr><td>find</td><td>1</td><td>~200,682</td><td>~9,259</td><td>~191,423</td><td>95.4%</td></tr><tr><td>git-log</td><td>1</td><td>~9,287</td><td>~2,013</td><td>~7,274</td><td>78.3%</td></tr><tr><td>ls</td><td>1</td><td>~5,899</td><td>~3,333</td><td>~2,566</td><td>43.5%</td></tr><tr><td>cargo-test</td><td>1</td><td>~561</td><td>~151</td><td>~410</td><td>73.1%</td></tr><tr><td>cargo-build</td><td>2</td><td>~51</td><td>~51</td><td>~0</td><td>0.0%</td></tr><tr><td>git-diff</td><td>1</td><td>~104</td><td>~104</td><td>~0</td><td>0.0%</td></tr><tr><td>grep</td><td>1</td><td>~1,056</td><td>~1,056</td><td>~0</td><td>0.0%</td></tr></table>
+<h2>Biggest wins</h2>
+<table><tr><th>Command</th><th>Filter</th><th>In</th><th>Out</th><th>Exit</th></tr><tr><td><code>find Library/Taps -name &quot;*.rb&quot; -path &quot;*cask*&quot;</code></td><td>find</td><td>~200,682</td><td>~9,259</td><td>0</td></tr><tr><td><code>git log -n 30</code></td><td>git-log</td><td>~9,287</td><td>~2,013</td><td>0</td></tr><tr><td><code>ls -la /opt/homebrew/bin</code></td><td>ls</td><td>~5,899</td><td>~3,333</td><td>0</td></tr><tr><td><code>cargo test</code></td><td>cargo-test</td><td>~561</td><td>~151</td><td>0</td></tr><tr><td><code>cargo build --release</code></td><td>cargo-build</td><td>~24</td><td>~24</td><td>0</td></tr><tr><td><code>git show HEAD~5</code></td><td>git-diff</td><td>~104</td><td>~104</td><td>0</td></tr><tr><td><code>grep -rn &quot;def install&quot; Library/Homebrew/cask</code></td><td>grep</td><td>~1,056</td><td>~1,056</td><td>0</td></tr><tr><td><code>cargo clippy --all-targets</code></td><td>cargo-build</td><td>~27</td><td>~27</td><td>0</td></tr></table>
+</main><div id="tip"></div>
+<script>
+const tip=document.getElementById('tip');
+document.querySelectorAll('.hit').forEach(g=>{
+ g.addEventListener('mousemove',e=>{tip.textContent=g.dataset.tip;tip.style.display='block';tip.style.left=(e.clientX+12)+'px';tip.style.top=(e.clientY+12)+'px'});
+ g.addEventListener('mouseleave',()=>tip.style.display='none');
+});
+</script></body></html>

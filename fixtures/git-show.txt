@@ -1,0 +1,359 @@
+$ git show 6a862b62c3
+commit 6a862b62c30278af5c560406821cfcb0813915b1
+Author: Douglas Eichelberger <d@eic.email>
+Date:   Wed Dec 2 09:11:26 2026 -0800
+
+    Fix Sorbet 0.6.13728 type errors
+    
+    - `untyped && ...` is now `T.nilable(T::Boolean)` so use `!!(...)` or
+      `!(... || ...)` where an operand is untyped
+    - use `filter_map` in `Tap.installed` and `fetch` for network access
+    - return `false` from `Tap#audit_exception` for unexpected list types
+    - remove unused `CaskHeader#hash_node` and read back `platform_cache`
+
+diff --git a/Library/Homebrew/bundle/extensions/mac_app_store.rb b/Library/Homebrew/bundle/extensions/mac_app_store.rb
+index 9d91af2aa1..a75526b59f 100644
+--- a/Library/Homebrew/bundle/extensions/mac_app_store.rb
++++ b/Library/Homebrew/bundle/extensions/mac_app_store.rb
+@@ -71,7 +71,7 @@ module Homebrew
+           fresh_installed = fresh_entries.empty? || Bundle.system(
+             mas, "install", *fresh_entries.map { |entry| entry.options.fetch(:id).to_s }, verbose:
+           ) || Bundle.system(mas, "get", *fresh_entries.map { |entry| entry.options.fetch(:id).to_s }, verbose:)
+-          upgraded && fresh_installed
++          !!(upgraded && fresh_installed)
+         end
+ 
+         sig { returns(T::Array[[String, String]]) }
+diff --git a/Library/Homebrew/bundle/subcommand_context.rb b/Library/Homebrew/bundle/subcommand_context.rb
+index 6699bf76a2..01acf41a7e 100644
+--- a/Library/Homebrew/bundle/subcommand_context.rb
++++ b/Library/Homebrew/bundle/subcommand_context.rb
+@@ -71,8 +71,11 @@ module Homebrew
+         }
+         def type_selected?(args, predicate_method, disabled_predicate_method, env_disabled_predicate_method,
+                            all: false)
+-          !args.public_send(disabled_predicate_method) && !args.public_send(env_disabled_predicate_method) &&
+-            (args.public_send(predicate_method) || all || no_type_args)
++          if args.public_send(disabled_predicate_method) || args.public_send(env_disabled_predicate_method)
++            return false
++          end
++
++          args.public_send(predicate_method) || all || no_type_args
+         end
+       end
+     end
+diff --git a/Library/Homebrew/cask/cask.rb b/Library/Homebrew/cask/cask.rb
+index fecc5fcda7..7eccec1531 100644
+--- a/Library/Homebrew/cask/cask.rb
++++ b/Library/Homebrew/cask/cask.rb
+@@ -497,7 +497,7 @@ module Cask
+     # Whether the cask has a version that can be checked against a single self-updating app.
+     sig { returns(T::Boolean) }
+     def auto_updates_app?
+-      auto_updates == true && version.present? && !version.latest? && artifacts.one?(Artifact::App)
++      !!(auto_updates == true && version.present? && !version.latest? && artifacts.one?(Artifact::App))
+     end
+ 
+     # Upgrade callers can record a current or newer app without reinstalling it.
+diff --git a/Library/Homebrew/cli/args.rb b/Library/Homebrew/cli/args.rb
+index b3e5def5b6..a6f882a39e 100644
+--- a/Library/Homebrew/cli/args.rb
++++ b/Library/Homebrew/cli/args.rb
+@@ -84,7 +84,7 @@ module Homebrew
+ 
+       sig { returns(T::Boolean) }
+       def cask_require_sha?
+-        @table[:require_sha?] == true && (@table[:force?] != true || @env_options.exclude?("require_sha"))
++        !!(@table[:require_sha?] == true && (@table[:force?] != true || @env_options.exclude?("require_sha")))
+       end
+ 
+       sig { returns(T::Array[String]) }
+diff --git a/Library/Homebrew/dev-cmd/advisory-match.rb b/Library/Homebrew/dev-cmd/advisory-match.rb
+index 8b068afa71..c8890f66ef 100644
+--- a/Library/Homebrew/dev-cmd/advisory-match.rb
++++ b/Library/Homebrew/dev-cmd/advisory-match.rb
+@@ -897,10 +897,10 @@ module Homebrew
+         # fixes and withdrawn records keep their annotation-based ranges.
+         sig { params(existing: T.untyped).returns(T::Boolean) }
+         def reconcilable_record?(existing)
+-          existing.is_a?(Hash) &&
++          !!(existing.is_a?(Hash) &&
+             existing.dig("database_specific", "source") == "matched" &&
+             existing["withdrawn"].blank? &&
+-            existing.dig("affected", 0, "ecosystem_specific", "fix") == "bump"
++            existing.dig("affected", 0, "ecosystem_specific", "fix") == "bump")
+         end
+ 
+         # Only complete introduced/fixed pairs can be automatically narrowed.
+diff --git a/Library/Homebrew/dev-cmd/contributions.rb b/Library/Homebrew/dev-cmd/contributions.rb
+index e6e122442f..0e60cc0f39 100644
+--- a/Library/Homebrew/dev-cmd/contributions.rb
++++ b/Library/Homebrew/dev-cmd/contributions.rb
+@@ -774,8 +774,8 @@ module Homebrew
+           end
+           { "merged_at" => merged_at, "approvers" => approvers }
+         end
+-        activity.fetch("merged_at") >= "#{from}T00:00:00Z" &&
+-          activity.fetch("merged_at") < "#{to}T00:00:00Z" && activity.fetch("approvers").include?(user.downcase)
++        !!(activity.fetch("merged_at") >= "#{from}T00:00:00Z" &&
++          activity.fetch("merged_at") < "#{to}T00:00:00Z" && activity.fetch("approvers").include?(user.downcase))
+       end
+ 
+       sig { params(repository: String, from: String, to: String).returns(T::Hash[String, Integer]) }
+diff --git a/Library/Homebrew/formula.rb b/Library/Homebrew/formula.rb
+index af6725bd1d..dc7f51fc7e 100644
+--- a/Library/Homebrew/formula.rb
++++ b/Library/Homebrew/formula.rb
+@@ -2872,7 +2872,7 @@ class Formula # rubocop:disable Metrics/ClassLength
+   sig { params(name: String).returns(T::Boolean) }
+   def self.rack_installed?(name)
+     rack = HOMEBREW_CELLAR/Utils.name_from_full_name(name)
+-    rack.directory? && !rack.subdirs.empty?
++    !!(rack.directory? && !rack.subdirs.empty?)
+   end
+ 
+   # An array of all currently installed formula names.
+@@ -4397,7 +4397,7 @@ class Formula # rubocop:disable Metrics/ClassLength
+ 
+       env_var = Homebrew::EnvConfig.public_send(:"formula_#{phase}_network")
+       if env_var.nil?
+-        network_access_allowed[phase]
++        network_access_allowed.fetch(phase)
+       else
+         env_var == "allow"
+       end
+diff --git a/Library/Homebrew/formulary.rb b/Library/Homebrew/formulary.rb
+index 3acd9bde39..4fa8a48280 100644
+--- a/Library/Homebrew/formulary.rb
++++ b/Library/Homebrew/formulary.rb
+@@ -59,6 +59,7 @@ module Formulary
+   }
+   def self.platform_cache
+     cache[platform_cache_tag] ||= {}
++    cache.fetch(platform_cache_tag)
+   end
+ 
+   sig { returns(T::Hash[String, Formula]) }
+diff --git a/Library/Homebrew/rubocops/cask/ast/cask_header.rb b/Library/Homebrew/rubocops/cask/ast/cask_header.rb
+index c5dd562b34..0606065a73 100644
+--- a/Library/Homebrew/rubocops/cask/ast/cask_header.rb
++++ b/Library/Homebrew/rubocops/cask/ast/cask_header.rb
+@@ -24,11 +24,6 @@ module RuboCop
+         def cask_token
+           @cask_token ||= T.let(method_node.first_argument.str_content, T.nilable(String))
+         end
+-
+-        sig { returns(T.all(RuboCop::AST::Node, RuboCop::AST::ParameterizedNode::RestArguments)) }
+-        def hash_node
+-          @hash_node ||= T.let(method_node.child_nodes.find(&:hash_type?), T.nilable(RuboCop::AST::Node))
+-        end
+       end
+     end
+   end
+diff --git a/Library/Homebrew/rubocops/cask/empty_conditional_argument.rb b/Library/Homebrew/rubocops/cask/empty_conditional_argument.rb
+index 035c72cd4f..f7a87633f7 100644
+--- a/Library/Homebrew/rubocops/cask/empty_conditional_argument.rb
++++ b/Library/Homebrew/rubocops/cask/empty_conditional_argument.rb
+@@ -86,7 +86,7 @@ module RuboCop
+ 
+         sig { params(pair: RuboCop::AST::PairNode).returns(T::Boolean) }
+         def empty_string_value?(pair)
+-          pair.value.str_type? && pair.value.value.empty?
++          !!(pair.value.str_type? && pair.value.value.empty?)
+         end
+ 
+         stanza_names = ON_CONDITIONAL_STANZAS.map(&:inspect).join(" ")
+diff --git a/Library/Homebrew/rubocops/cask/no_overrides.rb b/Library/Homebrew/rubocops/cask/no_overrides.rb
+index 0bc8cef567..159c6f2085 100644
+--- a/Library/Homebrew/rubocops/cask/no_overrides.rb
++++ b/Library/Homebrew/rubocops/cask/no_overrides.rb
+@@ -106,13 +106,13 @@ module RuboCop
+ 
+         sig { params(node: RuboCop::AST::Node).returns(T::Boolean) }
+         def single_stanza_livecheck_defined?(node)
+-          node.parent.block_type? && node.parent.method_name == :livecheck
++          !!(node.parent.block_type? && node.parent.method_name == :livecheck)
+         end
+ 
+         sig { params(node: RuboCop::AST::Node).returns(T::Boolean) }
+         def multi_stanza_livecheck_defined?(node)
+           grandparent_node = node.parent.parent
+-          node.parent.begin_type? && grandparent_node.block_type? && grandparent_node.method_name == :livecheck
++          !!(node.parent.begin_type? && grandparent_node.block_type? && grandparent_node.method_name == :livecheck)
+         end
+       end
+     end
+diff --git a/Library/Homebrew/rubocops/full_name_split.rb b/Library/Homebrew/rubocops/full_name_split.rb
+index b75480bc73..26c304b43b 100644
+--- a/Library/Homebrew/rubocops/full_name_split.rb
++++ b/Library/Homebrew/rubocops/full_name_split.rb
+@@ -78,9 +78,9 @@ module RuboCop
+           return false if node.arguments.length != 1
+ 
+           argument = node.first_argument
+-          argument.is_a?(RuboCop::AST::Node) &&
++          !!(argument.is_a?(RuboCop::AST::Node) &&
+             argument.int_type? &&
+-            T.cast(argument, RuboCop::AST::IntNode).value == -1
++            T.cast(argument, RuboCop::AST::IntNode).value == -1)
+         end
+ 
+         sig { params(node: RuboCop::AST::SendNode, split_call: RuboCop::AST::SendNode).returns(T::Boolean) }
+@@ -90,9 +90,9 @@ module RuboCop
+           return false if split_call.csend_type? != node.csend_type?
+ 
+           argument = split_call.first_argument
+-          argument.is_a?(RuboCop::AST::Node) &&
++          !!(argument.is_a?(RuboCop::AST::Node) &&
+             argument.str_type? &&
+-            T.cast(argument, RuboCop::AST::StrNode).value == "/"
++            T.cast(argument, RuboCop::AST::StrNode).value == "/")
+         end
+ 
+         sig { params(receiver: RuboCop::AST::Node).returns(T::Boolean) }
+diff --git a/Library/Homebrew/rubocops/install_steps_source_independence.rb b/Library/Homebrew/rubocops/install_steps_source_independence.rb
+index 64543809c8..f775dc3d06 100644
+--- a/Library/Homebrew/rubocops/install_steps_source_independence.rb
++++ b/Library/Homebrew/rubocops/install_steps_source_independence.rb
+@@ -38,7 +38,7 @@ module RuboCop
+           return true if SOURCE_CONSTANTS.include?(receiver.const_name)
+           return true if receiver.const_name == "Utils::Curl"
+ 
+-          receiver.const_name == "URI" && (node.method?(:open) || node.method?(:read))
++          !!(receiver.const_name == "URI" && (node.method?(:open) || node.method?(:read)))
+         end
+       end
+     end
+diff --git a/Library/Homebrew/rubocops/io_read.rb b/Library/Homebrew/rubocops/io_read.rb
+index 4eb74b39ec..3d11dbfbe1 100644
+--- a/Library/Homebrew/rubocops/io_read.rb
++++ b/Library/Homebrew/rubocops/io_read.rb
+@@ -23,7 +23,7 @@ module RuboCop
+         sig { params(node: RuboCop::AST::Node).returns(T::Boolean) }
+         def safe?(node)
+           if node.str_type?
+-            !node.str_content.empty? && !node.str_content.start_with?("|")
++            !(node.str_content.empty? || node.str_content.start_with?("|"))
+           elsif node.dstr_type? || (node.send_type? && T.cast(node, RuboCop::AST::SendNode).method?(:+))
+             safe?(node.children.first)
+           else
+diff --git a/Library/Homebrew/rubocops/lines.rb b/Library/Homebrew/rubocops/lines.rb
+index e816af9d87..7947f7bb4e 100644
+--- a/Library/Homebrew/rubocops/lines.rb
++++ b/Library/Homebrew/rubocops/lines.rb
+@@ -189,7 +189,7 @@ module RuboCop
+           return false unless node.if_type?
+ 
+           node = T.cast(node, RuboCop::AST::IfNode)
+-          node.modifier_form? && node.unless?
++          !!(node.modifier_form? && node.unless?)
+         end
+ 
+         # Finds `depends_on "foo" if build.with?("bar")` or `depends_on "foo" if build.without?("bar")`
+diff --git a/Library/Homebrew/rubocops/no_base64.rb b/Library/Homebrew/rubocops/no_base64.rb
+index 8e7adc3396..2fe7801fdc 100644
+--- a/Library/Homebrew/rubocops/no_base64.rb
++++ b/Library/Homebrew/rubocops/no_base64.rb
+@@ -65,7 +65,7 @@ module RuboCop
+           return false if receiver && !top_level_const?(receiver, :Kernel)
+ 
+           arg = node.first_argument
+-          node.arguments.one? && arg.is_a?(RuboCop::AST::StrNode) && arg.value == "base64"
++          !!(node.arguments.one? && arg.is_a?(RuboCop::AST::StrNode) && arg.value == "base64")
+         end
+ 
+         sig { params(node: T.nilable(RuboCop::AST::Node), name: Symbol).returns(T::Boolean) }
+diff --git a/Library/Homebrew/rubocops/no_fileutils_rmrf.rb b/Library/Homebrew/rubocops/no_fileutils_rmrf.rb
+index 75aad1bb2e..4fa1e4efd6 100644
+--- a/Library/Homebrew/rubocops/no_fileutils_rmrf.rb
++++ b/Library/Homebrew/rubocops/no_fileutils_rmrf.rb
+@@ -54,8 +54,8 @@ module RuboCop
+ 
+         sig { params(node: RuboCop::AST::SendNode).returns(T::Boolean) }
+         def neither_rm_rf_nor_rmtree?(node)
+-          !any_receiver_rm_r_f?(node) && !no_receiver_rm_r_f?(node) &&
+-            !any_receiver_rmtree?(node) && !no_receiver_rmtree?(node)
++          !(any_receiver_rm_r_f?(node) || no_receiver_rm_r_f?(node) ||
++            any_receiver_rmtree?(node) || no_receiver_rmtree?(node))
+         end
+       end
+     end
+diff --git a/Library/Homebrew/style.rb b/Library/Homebrew/style.rb
+index c72e93f85e..8b95088bc0 100644
+--- a/Library/Homebrew/style.rb
++++ b/Library/Homebrew/style.rb
+@@ -196,7 +196,7 @@ module Homebrew
+           T.cast(shellcheck_result, T::Array[T::Hash[String, T.untyped]]),
+         )
+       else
+-        rubocop_result && !!shellcheck_result && shfmt_result && actionlint_result
++        !!(rubocop_result && shellcheck_result && shfmt_result && actionlint_result)
+       end
+     end
+ 
+@@ -306,7 +306,7 @@ module Homebrew
+ 
+         system cache_env, *rubocop_command, *args, chdir: base_dir
+         $CHILD_STATUS.success?
+-      when :json
++      else
+         result = system_command rubocop_command.shift,
+                                 args:  [*rubocop_command, "--format", "json", *args],
+                                 env:   cache_env,
+diff --git a/Library/Homebrew/tap.rb b/Library/Homebrew/tap.rb
+index a5cc5735e1..e131ef6e52 100644
+--- a/Library/Homebrew/tap.rb
++++ b/Library/Homebrew/tap.rb
+@@ -1468,7 +1468,7 @@ class Tap # rubocop:disable Metrics/ClassLength
+       HOMEBREW_TAP_DIRECTORY.glob("*")
+                             .select(&:directory?)
+                             .flat_map { it.glob("*").select(&:directory?) }
+-                            .map { from_path(it) }
++                            .filter_map { from_path(it) }
+     else
+       []
+     end
+@@ -1535,6 +1535,8 @@ class Tap # rubocop:disable Metrics/ClassLength
+       return list[formula_or_cask].include?(value) if list[formula_or_cask].is_a?(Array)
+ 
+       list[formula_or_cask] == value
++    else
++      false
+     end
+   end
+ 
+diff --git a/Library/Homebrew/utils/analytics/api.rb b/Library/Homebrew/utils/analytics/api.rb
+index f1d5558b26..8f7c665f6a 100644
+--- a/Library/Homebrew/utils/analytics/api.rb
++++ b/Library/Homebrew/utils/analytics/api.rb
+@@ -364,7 +364,7 @@ module Utils
+         case row
+         when Hash
+           period = row.fetch("period") { row.fetch("date")[0, 4] }
+-          period != "current" && period.to_i <= archived.fetch("through_year", 0)
++          !(period == "current" || period.to_i > archived.fetch("through_year", 0))
+         else false
+         end
+       end
+diff --git a/Library/Homebrew/vulns/osv_export.rb b/Library/Homebrew/vulns/osv_export.rb
+index b4b33c5b5e..7fd0d59a13 100644
+--- a/Library/Homebrew/vulns/osv_export.rb
++++ b/Library/Homebrew/vulns/osv_export.rb
+@@ -385,7 +385,7 @@ module Homebrew
+             value && value != "0"
+           end
+         end.first
+-        event && (event[:introduced] || event["introduced"])
++        event[:introduced] || event["introduced"] if event
+       end
+       private_class_method :explicit_reintroduction
+ 
+@@ -396,7 +396,7 @@ module Homebrew
+             item.is_a?(Hash) && (item.key?(:fixed) || item.key?("fixed"))
+           end
+         end.first
+-        event && (event[:fixed] || event["fixed"])
++        event[:fixed] || event["fixed"] if event
+       end
+       private_class_method :explicit_fixed
+ 

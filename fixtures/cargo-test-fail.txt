@@ -1,0 +1,67 @@
+$ cargo test
+# exit: 101
+   Compiling calc v0.1.0 (/Users/dev/projects/calc)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
+     Running unittests src/lib.rs (target/debug/deps/calc-ae581424acae7e17)
+
+running 42 tests
+test tests::whole_dollars_10 ... ok
+test tests::whole_dollars_1 ... ok
+test tests::parse_error_on_garbage ... ok
+test tests::whole_dollars_11 ... ok
+test tests::whole_dollars_12 ... ok
+test tests::whole_dollars_13 ... ok
+test tests::whole_dollars_14 ... ok
+test tests::whole_dollars_15 ... ok
+test tests::whole_dollars_17 ... ok
+test tests::whole_dollars_16 ... ok
+test tests::whole_dollars_18 ... ok
+test tests::cents_are_padded ... FAILED
+test tests::whole_dollars_19 ... ok
+test tests::whole_dollars_2 ... ok
+test tests::whole_dollars_20 ... ok
+test tests::whole_dollars_21 ... ok
+test tests::whole_dollars_22 ... ok
+test tests::whole_dollars_23 ... ok
+test tests::whole_dollars_24 ... ok
+test tests::whole_dollars_25 ... ok
+test tests::whole_dollars_26 ... ok
+test tests::whole_dollars_27 ... ok
+test tests::whole_dollars_28 ... ok
+test tests::whole_dollars_29 ... ok
+test tests::whole_dollars_3 ... ok
+test tests::whole_dollars_30 ... ok
+test tests::whole_dollars_31 ... ok
+test tests::whole_dollars_32 ... ok
+test tests::whole_dollars_33 ... ok
+test tests::whole_dollars_34 ... ok
+test tests::whole_dollars_35 ... ok
+test tests::whole_dollars_36 ... ok
+test tests::whole_dollars_37 ... ok
+test tests::whole_dollars_38 ... ok
+test tests::whole_dollars_39 ... ok
+test tests::whole_dollars_4 ... ok
+test tests::whole_dollars_40 ... ok
+test tests::whole_dollars_5 ... ok
+test tests::whole_dollars_6 ... ok
+test tests::whole_dollars_7 ... ok
+test tests::whole_dollars_8 ... ok
+test tests::whole_dollars_9 ... ok
+
+failures:
+
+---- tests::cents_are_padded stdout ----
+
+thread 'tests::cents_are_padded' (351584) panicked at src/lib.rs:50:37:
+assertion `left == right` failed
+  left: 105
+ right: 150
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::cents_are_padded
+
+test result: FAILED. 41 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

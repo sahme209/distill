@@ -1,0 +1,143 @@
+//! End-to-end tests against the built binary, with an isolated DISTILL_HOME.
+
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Output, Stdio};
+
+fn home(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("distill-test-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn distill(home: &PathBuf, args: &[&str], stdin: Option<&str>) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_distill"))
+        .args(args)
+        .env("DISTILL_HOME", home)
+        .env_remove("DISTILL_DISABLE")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    if let Some(s) = stdin {
+        child.stdin.take().unwrap().write_all(s.as_bytes()).unwrap();
+    }
+    drop(child.stdin.take());
+    child.wait_with_output().unwrap()
+}
+
+fn text(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+#[test]
+fn hook_rewrites_known_commands_and_keeps_other_fields() {
+    let h = home("hook");
+    let ev = r#"{"tool_name":"Bash","tool_input":{"command":"git status","description":"Show status","timeout":5000}}"#;
+    let o = distill(&h, &["hook", "claude"], Some(ev));
+    assert!(o.status.success());
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).expect("hook prints JSON");
+    let input = &v["hookSpecificOutput"]["updatedInput"];
+    assert!(input["command"].as_str().unwrap().ends_with("run -- 'git status'"), "{input}");
+    assert_eq!(input["description"], "Show status");
+    assert_eq!(input["timeout"], 5000);
+    assert!(v["hookSpecificOutput"].get("permissionDecision").is_none(), "hook must never approve commands");
+}
+
+#[test]
+fn hook_is_silent_for_everything_else() {
+    let h = home("hook-silent");
+    for ev in [
+        r#"{"tool_name":"Bash","tool_input":{"command":"git status | head -5"}}"#,
+        r#"{"tool_name":"Bash","tool_input":{"command":"echo hi"}}"#,
+        r#"{"tool_name":"Bash","tool_input":{"command":"git status --porcelain"}}"#,
+        r#"{"tool_name":"Read","tool_input":{"file_path":"/etc/hosts"}}"#,
+        r#"not json"#,
+    ] {
+        let o = distill(&h, &["hook", "claude"], Some(ev));
+        assert!(o.status.success());
+        assert!(o.stdout.is_empty(), "expected no rewrite for {ev}: {}", text(&o));
+    }
+}
+
+#[test]
+fn run_preserves_exit_code_and_recall_is_lossless() {
+    let h = home("run");
+    // 300 noisy lines with one error in the middle; command fails with 3.
+    let script = "i=0; while [ $i -lt 300 ]; do i=$((i+1)); if [ $i = 150 ]; then echo 'error: disk full on /dev/sda1' >&2; else echo \"processing item $i of the batch\"; fi; done; exit 3";
+    let o = distill(&h, &["run", "--filter", "generic", "--", script], None);
+    assert_eq!(o.status.code(), Some(3), "exit code must pass through");
+    let out = text(&o);
+    assert!(out.contains("error: disk full on /dev/sda1"), "error line kept (stderr merged): {out}");
+    assert!(out.lines().count() < 150, "output was distilled");
+    let id = out
+        .rsplit("distill show ")
+        .next()
+        .and_then(|s| s.split(']').next())
+        .expect("footer has an id")
+        .trim()
+        .to_string();
+
+    let full = distill(&h, &["show", &id], None);
+    assert_eq!(text(&full).lines().count(), 300, "show returns every line");
+
+    let slice = distill(&h, &["show", &id, "--lines", "149-151"], None);
+    let s = text(&slice);
+    assert_eq!(s.lines().count(), 3);
+    assert!(s.contains("   150  error: disk full"), "{s}");
+
+    let gain = distill(&h, &["gain"], None);
+    assert!(text(&gain).contains("tokens saved"), "{}", text(&gain));
+}
+
+#[test]
+fn small_output_passes_through_untouched() {
+    let h = home("small");
+    let o = distill(&h, &["run", "--", "printf 'a\\nb\\n'"], None);
+    assert_eq!(text(&o), "a\nb\n");
+    assert!(o.status.success());
+}
+
+#[test]
+fn benchmark_fixtures_keep_every_error_line() {
+    let h = home("bench");
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures");
+    let o = distill(&h, &["bench", fixtures], None);
+    let table = text(&o);
+    assert_eq!(o.status.code(), Some(0), "a protected line went missing:\n{table}");
+    let total = table.lines().find(|l| l.contains("**Total**")).unwrap();
+    let pct: f64 = total.rsplit("**").nth(3).unwrap().trim_end_matches('%').parse().unwrap();
+    assert!(pct >= 50.0, "overall savings regressed to {pct}%:\n{table}");
+}
+
+#[test]
+fn init_patches_and_unpatches_settings() {
+    let h = home("init");
+    let claude = h.join("claude");
+    std::fs::create_dir_all(&claude).unwrap();
+    let settings = claude.join("settings.json");
+    std::fs::write(&settings, r#"{"theme":"dark","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]}}"#).unwrap();
+
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_distill"))
+            .args(args)
+            .env("DISTILL_HOME", &h)
+            .env("CLAUDE_CONFIG_DIR", &claude)
+            .output()
+            .unwrap()
+    };
+    let o = run(&["init", "claude"]);
+    assert!(!o.status.success(), "refuses to stack on top of RTK");
+
+    std::fs::write(&settings, r#"{"theme":"dark"}"#).unwrap();
+    assert!(run(&["init", "claude"]).status.success());
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+    assert_eq!(v["theme"], "dark");
+    assert_eq!(v["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "distill hook claude");
+
+    assert!(run(&["init", "claude", "--uninstall"]).status.success());
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+    assert_eq!(v, serde_json::json!({"theme": "dark"}));
+}

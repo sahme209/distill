@@ -1,0 +1,25 @@
+# Built-in Python filters.
+
+[[filter]]
+name = "pytest"
+description = "Drop the session header, collapse PASSED lines and all-dot progress rows"
+commands = ["pytest", "py.test", "python -m pytest", "python3 -m pytest", "uv run pytest", "poetry run pytest", "pdm run pytest"]
+unprotect = [' PASSED', '^[\w/.\-]+\.py [.sx]+\s*(\[\s*\d+%\])?$', '^=+ \d+ passed']
+collapse = [
+  { pattern = ' PASSED', summary = "… {count} tests PASSED (collapsed)", scope = "all", min = 3 },
+  { pattern = '^[\w/.\-]+\.py [.sx]+\s*(\[\s*\d+%\])?$', summary = "… {count} test files all passing (progress rows collapsed)", scope = "all", min = 2 },
+]
+drop = ['^platform ', '^rootdir: ', '^configfile: ', '^plugins: ', '^cachedir: ', '^collecting \.\.\.', '^cache cleared', '^\s*$']
+max_lines = 200
+head = 120
+tail = 40
+
+[[filter]]
+name = "pip-install"
+description = "Collapse resolver and download chatter"
+commands = ["pip install", "pip3 install", "python -m pip install", "python3 -m pip install", "uv pip install", "uv sync", "uv add", "poetry install", "poetry add"]
+collapse = [
+  { pattern = '^\s*(?:Requirement already satisfied|Collecting|Downloading|Using cached|Obtaining|Preparing metadata|Building wheels?|Created wheel|Stored in directory|Looking in indexes|Resolved|Prepared|Installed|Uninstalled|Audited|Building|Built)\b', summary = "   (installer: {count} progress lines, e.g. \"{first}\")", scope = "all", min = 3 },
+]
+drop = ['^\s+━+', '^\s*$']
+max_lines = 80

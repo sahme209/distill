@@ -1,0 +1,115 @@
+$ npx jest --verbose
+# exit: 1
+PASS src/util1.test.js
+  util1
+    ✓ handles case 0 (1 ms)
+    ✓ handles case 1 (2 ms)
+    ✓ handles case 2 (3 ms)
+    ✓ handles case 3 (1 ms)
+    ✓ handles case 4 (2 ms)
+    ✓ handles case 5 (3 ms)
+
+PASS src/util2.test.js
+  util2
+    ✓ handles case 0 (1 ms)
+    ✓ handles case 1 (2 ms)
+    ✓ handles case 2 (3 ms)
+    ✓ handles case 3 (1 ms)
+    ✓ handles case 4 (2 ms)
+    ✓ handles case 5 (3 ms)
+
+PASS src/util3.test.js
+  util3
+    ✓ handles case 0 (1 ms)
+    ✓ handles case 1 (2 ms)
+    ✓ handles case 2 (3 ms)
+    ✓ handles case 3 (1 ms)
+    ✓ handles case 4 (2 ms)
+    ✓ handles case 5 (3 ms)
+
+PASS src/util4.test.js
+  util4
+    ✓ handles case 0 (1 ms)
+    ✓ handles case 1 (2 ms)
+    ✓ handles case 2 (3 ms)
+    ✓ handles case 3 (1 ms)
+    ✓ handles case 4 (2 ms)
+    ✓ handles case 5 (3 ms)
+
+PASS src/util5.test.js
+  util5
+    ✓ handles case 0 (1 ms)
+    ✓ handles case 1 (2 ms)
+    ✓ handles case 2 (3 ms)
+    ✓ handles case 3 (1 ms)
+    ✓ handles case 4 (2 ms)
+    ✓ handles case 5 (3 ms)
+
+PASS src/util6.test.js
+  util6
+    ✓ handles case 0 (1 ms)
+    ✓ handles case 1 (2 ms)
+    ✓ handles case 2 (3 ms)
+    ✓ handles case 3 (1 ms)
+    ✓ handles case 4 (2 ms)
+    ✓ handles case 5 (3 ms)
+
+PASS src/util7.test.js
+  util7
+    ✓ handles case 0 (1 ms)
+    ✓ handles case 1 (2 ms)
+    ✓ handles case 2 (3 ms)
+    ✓ handles case 3 (1 ms)
+    ✓ handles case 4 (2 ms)
+    ✓ handles case 5 (3 ms)
+
+PASS src/util8.test.js
+  util8
+    ✓ handles case 0 (1 ms)
+    ✓ handles case 1 (2 ms)
+    ✓ handles case 2 (3 ms)
+    ✓ handles case 3 (1 ms)
+    ✓ handles case 4 (2 ms)
+    ✓ handles case 5 (3 ms)
+
+PASS src/util9.test.js
+  util9
+    ✓ handles case 0 (1 ms)
+    ✓ handles case 1 (2 ms)
+    ✓ handles case 2 (3 ms)
+    ✓ handles case 3 (1 ms)
+    ✓ handles case 4 (2 ms)
+    ✓ handles case 5 (3 ms)
+
+PASS src/util10.test.js
+  util10
+    ✓ handles case 0 (1 ms)
+    ✓ handles case 1 (2 ms)
+    ✓ handles case 2 (3 ms)
+    ✓ handles case 3 (1 ms)
+    ✓ handles case 4 (2 ms)
+    ✓ handles case 5 (3 ms)
+
+FAIL src/cart.test.js
+  ● cart total includes tax
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 27
+    Received: 27.500000000000004
+
+      1 | const total = (items) => items.reduce((s, i) => s + i.price * (i.qty ?? 1), 0) * 1.1;
+    > 2 | test('cart total includes tax', () => { expect(total([{ price: 10, qty: 2 }, { price: 5 }])).toBe(27); });
+        |                                                                                              ^
+      3 | test('empty cart', () => { expect(total([])).toBe(0); });
+
+      at Object.toBe (src/cart.test.js:2:94)
+
+  ✕ cart total includes tax (3 ms)
+  ✓ empty cart (1 ms)
+
+Test Suites: 1 failed, 10 passed, 11 total
+Tests:       1 failed, 61 passed, 62 total
+Snapshots:   0 total
+Time:        0.912 s
+Ran all test suites.

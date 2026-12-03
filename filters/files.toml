@@ -1,0 +1,39 @@
+# Built-in file-listing filters.
+
+[[filter]]
+name = "ls"
+description = "Turn `ls -l` rows into `name  size`; directories end in /"
+commands = ["ls", "eza", "exa"]
+protect_errors = false
+keep = ['No such file', 'Permission denied']
+replace = [
+  { pattern = '^d[-rwxsStT]{9}[@+.]?\s+\d+\s+\S+\s+\S+\s+\S+\s+\w{3}\s+\d+\s+[\d:]+\s+(.+)$', with = "$1/" },
+  { pattern = '^l[-rwxsStT]{9}[@+.]?\s+\d+\s+\S+\s+\S+\s+\S+\s+\w{3}\s+\d+\s+[\d:]+\s+(.+)$', with = "$1" },
+  { pattern = '^[-cbps][-rwxsStT]{9}[@+.]?\s+\d+\s+\S+\s+\S+\s+(\S+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.+)$', with = "$2  $1" },
+]
+drop = ['^total \d', '^\.\.?/$']
+max_lines = 150
+head = 130
+tail = 10
+
+[[filter]]
+name = "find"
+description = "Print the shared root once and group files by directory"
+commands = ["find", "fd"]
+processor = "path_group"
+protect_errors = false
+keep = ['No such file', 'Permission denied']
+dedupe = false
+max_lines = 120
+head = 100
+tail = 10
+
+[[filter]]
+name = "tree"
+description = "Budget long trees"
+commands = ["tree"]
+protect_errors = false
+dedupe = false
+max_lines = 120
+head = 100
+tail = 10

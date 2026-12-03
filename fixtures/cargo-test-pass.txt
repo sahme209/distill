@@ -1,0 +1,24 @@
+$ cargo test
+   Compiling distill v0.1.0 (/Users/dev/projects/distill)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.64s
+     Running unittests src/main.rs (/Users/dev/.cache/distill-target/debug/deps/distill-afee9ac5c339121b)
+
+running 15 tests
+test tokens::tests::rough_magnitudes ... ok
+test shell::tests::rejects_anything_complex ... ok
+test shell::tests::quoting_round_trip ... ok
+test shell::tests::env_and_cd_prefixes ... ok
+test gain::tests::day_formatting ... ok
+test shell::tests::plain_commands ... ok
+test engine::tests::strips_ansi_and_progress ... ok
+test engine::tests::grep_group_groups_by_file ... ok
+test engine::tests::dedupe_counts ... ok
+test engine::tests::drop_never_removes_errors ... ok
+test engine::tests::keep_all_on_failure_skips_drops ... ok
+test engine::tests::budget_keeps_errors_from_the_middle ... ok
+test engine::tests::collapse_runs_and_all ... ok
+test filters::tests::never_touches_machine_output_or_raw ... ok
+test filters::tests::builtins_parse_and_match ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+

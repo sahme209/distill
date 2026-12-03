@@ -1,0 +1,60 @@
+# Built-in filters for containers, Go, Make, and the generic fallback.
+
+[[filter]]
+name = "docker-build"
+description = "Collapse BuildKit progress; keep failing steps"
+commands = ["docker build", "docker buildx build", "docker compose build", "docker-compose build", "podman build"]
+collapse = [
+  { pattern = '^#\d+ (?:sha256:|extracting|resolve|\[internal\]|transferring|DONE|CACHED|\d+\.\d+ )', summary = "   (docker: {count} build-progress lines)", scope = "all", min = 3 },
+]
+max_lines = 100
+
+[[filter]]
+name = "containers"
+description = "Budget container and cluster listings"
+commands = ["docker ps", "docker images", "docker image ls", "docker compose ps", "kubectl get", "kubectl describe", "kubectl top"]
+skip_if_args = ["-w", "--watch", "-f", "--follow"]
+protect_errors = false
+keep = ['CrashLoopBackOff', 'Error', 'OOMKilled', 'ImagePull', 'Pending', 'Failed', 'Evicted']
+max_line_len = 240
+max_lines = 80
+
+[[filter]]
+name = "logs"
+description = "Dedupe and budget non-streaming logs"
+commands = ["docker logs", "kubectl logs", "docker compose logs", "journalctl"]
+skip_if_args = ["-f", "--follow", "-w", "--watch"]
+max_lines = 150
+head = 40
+tail = 90
+
+[[filter]]
+name = "go"
+description = "Collapse passing packages and RUN/PASS chatter"
+commands = ["go test", "go build", "go vet", "go mod"]
+skip_if_args = ["-json"]
+unprotect = ['^ok\s', '^=== (RUN|PAUSE|CONT)', '^\s*--- PASS', '^PASS$']
+collapse = [
+  { pattern = '^ok\s+\S+', summary = "ok   {count} packages passed (collapsed)", scope = "all", min = 3 },
+  { pattern = '^=== (?:RUN|PAUSE|CONT)', summary = "   ({count} === RUN/PAUSE/CONT lines)", scope = "all", min = 3 },
+  { pattern = '^\s*--- PASS', summary = "--- PASS {count} tests (collapsed)", scope = "all", min = 3 },
+  { pattern = '^go: downloading ', summary = "go: downloading {count} modules", scope = "all", min = 2 },
+]
+max_lines = 150
+
+[[filter]]
+name = "make"
+description = "Collapse compiler command lines; keep diagnostics"
+commands = ["make", "gmake", "cmake --build", "ninja"]
+collapse = [
+  { pattern = '^\s*(?:gcc|cc|clang|clang\+\+|g\+\+|c\+\+|ar|ld|libtool)\s', summary = "   ({count} compiler/linker commands)", scope = "all", min = 3 },
+  { pattern = '^\[\s*\d+%\]\s+(?:Building|Linking|Built)', summary = "   ({count} cmake progress lines)", scope = "all", min = 3 },
+  { pattern = '^make\[\d+\]: (?:Entering|Leaving) directory', summary = "   ({count} make enter/leave lines)", scope = "all", min = 2 },
+]
+max_lines = 120
+
+[[filter]]
+name = "generic"
+description = "Fallback for `distill run` on commands without a dedicated filter"
+commands = []
+max_lines = 120

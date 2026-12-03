@@ -1,0 +1,12 @@
+# Example user filter. Copy to ~/.config/distill/filters/terraform.toml
+[[filter]]
+name = "terraform-plan"
+description = "Fold refresh chatter, keep the plan and every error"
+commands = ["terraform plan", "tofu plan"]
+skip_if_args = ["-json"]
+collapse = [
+  { pattern = 'Refreshing state\.\.\.', summary = "   ({count} resources refreshed)", scope = "all", min = 3 },
+  { pattern = 'Reading\.\.\.$|Read complete after', summary = "   ({count} data source reads)", scope = "all", min = 3 },
+]
+drop = ['^\s*$']
+max_lines = 200
