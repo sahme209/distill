@@ -127,6 +127,13 @@ Requires Rust 1.87+.
 cargo install --path .
 ```
 
+If your shell then says `command not found: distill`, add Cargo's bin folder to
+your PATH once and open a new terminal:
+
+```bash
+echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> ~/.zshrc
+```
+
 Hook it into Claude Code (edits `~/.claude/settings.json` and keeps a backup):
 
 ```bash
