@@ -2,10 +2,13 @@
 
 [[filter]]
 name = "grep"
-description = "Group matches by file, path printed once, at most 8 matches per file"
+description = "Group matches by file, path printed once, at most 3 matches per file, every file listed"
 commands = ["rg", "grep", "egrep", "git grep", "ag", "ack"]
 processor = "grep_group"
-group_limit = 8
+# Every matching file stays listed through the line budget, even when its
+# matches are cut (header lines look like `path (N)`).
+anchor = ['^\S.* \(\d+\)$']
+group_limit = 3
 protect_errors = false
 dedupe = false
 max_line_len = 240

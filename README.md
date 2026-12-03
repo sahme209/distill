@@ -43,10 +43,10 @@ captures, 2 hand-written in the same shape; see [fixtures/README.md](fixtures/RE
 | cargo-test-fail | `cargo test` | 752 | 212 | 72% | 5/5 |
 | cargo-test-pass | `cargo test` | 389 | 49 | 87% | – |
 | find-files | `find … -name "*.rs"` | 7,570 | 1,195 | 84% | – |
-| git-log | `git log -n 25` | 8,036 | 1,884 | 77% | – |
+| git-log | `git log -n 25` | 8,036 | 1,875 | 77% | – |
 | git-show | `git show <sha>` | 6,133 | 4,553 | 26% | – |
 | git-status | `git status` | 173 | 61 | 65% | – |
-| grep-recursive | `grep -rn "fn new" …` | 12,993 | 4,336 | 67% | – |
+| grep-recursive | `grep -rn "fn new" …` | 12,993 | 6,058 | 53% | – |
 | jest-fail | `npx jest --verbose` | 1,161 | 336 | 71% | 4/4 |
 | ls-long | `ls -la /opt/homebrew/bin` | 5,758 | 1,765 | 69% | – |
 | make-fail | `make` (clang, 12 warnings, 3 errors) | 1,356 | 1,036 | 24% | 29/29 |
@@ -56,7 +56,7 @@ captures, 2 hand-written in the same shape; see [fixtures/README.md](fixtures/RE
 | swift-build-fail | `swift build` | 2,702 | 713 | 74% | 10/10 |
 | swift-error-flood | `swift test` (30 repeated errors) | 18,476 | 3,202 | 83% | 64/64 |
 | swift-test-fail | `swift test` | 1,854 | 414 | 78% | 8/8 |
-| **Total** | | **72,865** | **20,459** | **72%** | **128/128** |
+| **Total** | | **72,865** | **22,172** | **70%** | **128/128** |
 
 - **Every error line survives.** The test suite fails if a single protected
   line goes missing from any fixture, so this can't silently regress.

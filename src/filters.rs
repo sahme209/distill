@@ -93,6 +93,11 @@ pub struct FilterSpec {
     /// error-like word (e.g. `test parse_error ... ok`, `0 failed`).
     #[serde(default)]
     pub unprotect: Vec<String>,
+    /// Structural lines that must survive the line budget (with one line of
+    /// context), matched after `replace` and `processor`: commit headers,
+    /// grep file headers. Unlike `keep`, these are not error lines.
+    #[serde(default)]
+    pub anchor: Vec<String>,
 
     /// Collapse consecutive identical lines into one with a `(xN)` count.
     #[serde(default = "yes")]
