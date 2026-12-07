@@ -3,14 +3,14 @@
 [RTK](https://github.com/rtk-ai/rtk) is the established tool in this space
 and the inspiration for Distill. This page compares the two on the same
 inputs, with the method spelled out so anyone can rerun it. Measured on
-2026-12-03 with **Distill 0.2.0** and **RTK 1.3.0** (Homebrew), on an
+2026-12-07 with **Distill 0.2.0** and **RTK 1.3.0** (Homebrew), on an
 Apple-silicon Mac.
 
 ## Summary
 
 | | Distill | RTK |
 |---|---:|---:|
-| Tokens saved, recorded outputs (9 comparable fixtures) | **80%** | 8% |
+| Tokens saved, recorded outputs (9 comparable fixtures) | **81%** | 8% |
 | Tokens saved, live commands (8 commands in a real repo) | **86%** | 79% |
 | Tokens saved, both sets combined (81,650 tokens of raw output) | **84%** | 55% |
 | Error lines kept, comparable fixtures | **116 / 116** | 109 / 116 |
@@ -28,14 +28,15 @@ three places, all on purpose:
 - **`cargo test` with a failure**: 158 vs 144 tokens. RTK's shorter output
   is missing the `FAILED` test line and `error: test failed, to rerun pass
   --lib`; Distill keeps both. (A passing `cargo test`: 18 vs 16.)
-- **`git log -n 25`**: 1,517 vs 1,352 tokens. RTK runs `git log` with its own
+- **`git log -n 25`**: 1,475 vs 1,352 tokens. RTK runs `git log` with its own
   `--pretty` format and cuts message bodies; Distill runs your command and
-  keeps all 25 commits with their author and date lines.
+  keeps all 25 commits, one line each with hash, subject, author and exact
+  date, plus an exact pointer for every shortened message body.
 
 Where RTK is still ahead, honestly:
 
 - **Breadth and depth.** RTK has 61 dedicated per-tool commands plus 62 TOML
-  filters, many with hand-written parsers. Distill has 54 rule-based filters
+  filters, many with hand-written parsers. Distill has 55 rule-based filters
   matching 171 programs; the filters are tested on real output for Cargo,
   Git, Make/clang, Swift, pip and file listings, and on synthetic tests for
   the rest.
@@ -114,11 +115,11 @@ this machine.
 | cargo test (all pass) | 389 | 18 (95%) | 16 (96%) | – | – |
 | make (12 warnings, 3 errors) | 1,356 | **604 (55%)** | 906 (33%) | **29/29** | 24/29 |
 | npm install | 553 | 73 (87%) | 553 (0%, not rewritten) | – | – |
-| pip install | 1,179 | 251 (79%) | 1,179 (0%) | – | – |
+| pip install | 1,179 | 134 (89%) | 1,179 (0%) | – | – |
 | swift build (type error) | 2,702 | 713 (74%) | 2,337 (14%) | 10/10 | 10/10 |
 | swift test (30 repeated errors) | 18,476 | 3,202 (83%) | 18,476 (0%) | 64/64 | 64/64 |
 | swift test (1 failure) | 1,854 | 414 (78%) | 1,854 (0%) | 8/8 | 8/8 |
-| **Total** | **27,795** | **5,468 (80%)** | **25,501 (8%)** | **116/116** | **109/116** |
+| **Total** | **27,795** | **5,351 (81%)** | **25,501 (8%)** | **116/116** | **109/116** |
 
 ### Live commands
 
@@ -129,16 +130,16 @@ commits) with a few local edits, each command once raw, once as
 | Command | Raw | Distill | RTK |
 |---|---:|---:|---:|
 | `find crates -name '*.rs'` | 1,164 | 492 (58%) | 309 (73%, 41 files hidden) |
-| `git diff` (one 1,971-line deletion) | 37,640 | 264 (99%) | 2,565 (93%) |
-| `git log --stat -n 10` | 1,963 | 1,313 (33%) | 1,963 (0%) |
-| `git log -n 25` | 3,174 | 1,517 (52%) | 1,352 (57%) |
-| `git show <sha>` | 338 | 259 (23%) | 284 (16%) |
+| `git diff` (one 1,971-line deletion) | 37,640 | 210 (99%) | 2,565 (93%) |
+| `git log --stat -n 10` | 1,963 | 1,233 (37%) | 1,963 (0%) |
+| `git log -n 25` | 3,174 | 1,475 (54%) | 1,352 (57%) |
+| `git show <sha>` | 338 | 229 (32%) | 284 (16%) |
 | `git status` | 182 | 43 (76%) | 43 (76%) |
-| `grep -rn 'fn new' crates` | 3,495 | 2,498 (29%) | 3,495 (0%) |
+| `grep -rn 'fn new' crates` | 3,495 | 2,430 (30%) | 3,495 (0%) |
 | `ls -la /opt/homebrew/bin` | 5,899 | 1,339 (77%) | 1,480 (75%) |
-| **Total** | **53,855** | **7,725 (86%)** | **11,491 (79%)** |
+| **Total** | **53,855** | **7,451 (86%)** | **11,491 (79%)** |
 
-The `git diff` row carries a lot of the total. Without it, Distill saves 54%
+The `git diff` row carries a lot of the total. Without it, Distill saves 55%
 and RTK 45%.
 
 ### Scoring

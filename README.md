@@ -40,20 +40,20 @@ captures, 2 hand-written in the same shape; see [fixtures/README.md](fixtures/RE
 | cargo-test-fail | `cargo test` | 752 | 158 | 79% | 5/5 |
 | cargo-test-pass | `cargo test` | 389 | 18 | 95% | – |
 | find-files | `find … -name "*.rs"` | 7,570 | 1,001 | 87% | – |
-| git-log | `git log -n 25` | 8,036 | 1,875 | 77% | – |
-| git-show | `git show <sha>` | 6,133 | 4,487 | 27% | – |
+| git-log | `git log -n 25` | 8,036 | 1,765 | 78% | – |
+| git-show | `git show <sha>` | 6,133 | 3,229 | 47% | – |
 | git-status | `git status` | 173 | 44 | 75% | – |
-| grep-recursive | `grep -rn "fn new" …` | 12,993 | 6,058 | 53% | – |
+| grep-recursive | `grep -rn "fn new" …` | 12,993 | 4,106 | 68% | – |
 | jest-fail | `npx jest --verbose` | 1,161 | 336 | 71% | 4/4 |
 | ls-long | `ls -la /opt/homebrew/bin` | 5,758 | 1,339 | 77% | – |
 | make-fail | `make` (clang, 12 warnings, 3 errors) | 1,356 | 604 | 55% | 29/29 |
 | npm-install | `npm install` | 553 | 73 | 87% | – |
-| pip-install | `pip install …` | 1,179 | 251 | 79% | – |
+| pip-install | `pip install …` | 1,179 | 134 | 89% | – |
 | pytest-fail | `python -m pytest -v` | 3,246 | 323 | 90% | 8/8 |
 | swift-build-fail | `swift build` | 2,702 | 713 | 74% | 10/10 |
 | swift-error-flood | `swift test` (30 repeated errors) | 18,476 | 3,202 | 83% | 64/64 |
 | swift-test-fail | `swift test` | 1,854 | 414 | 78% | 8/8 |
-| **Total** | | **72,865** | **20,931** | **71%** | **128/128** |
+| **Total** | | **72,865** | **17,494** | **76%** | **128/128** |
 
 - **Every error line survives.** The test suite fails if a single protected
   line goes missing from any fixture, so this can't silently regress.
@@ -62,8 +62,10 @@ captures, 2 hand-written in the same shape; see [fixtures/README.md](fixtures/RE
 - Token counts are estimates. A real tokenizer takes too long to load inside
   a per-command hook, so Distill uses a BPE-shaped heuristic.
 - Diffs (`git show`) save the least on purpose: changed lines are signal, so
-  Distill only removes plumbing headers, shortens long deleted runs, and
-  budgets very long diffs.
+  Distill keeps every one. It removes plumbing headers, keeps one unchanged
+  line around each change (what `git diff -U1` prints, with exact `@@` line
+  numbers; pass `-U3` or `-W` yourself to get more), shortens long deleted
+  runs, and budgets very long diffs.
 
 ### Against RTK
 
@@ -72,7 +74,7 @@ where RTK still wins: [docs/COMPARISON.md](docs/COMPARISON.md).
 
 | | Distill | RTK |
 |---|---:|---:|
-| Tokens saved, recorded outputs (9 comparable) | **80%** | 8% |
+| Tokens saved, recorded outputs (9 comparable) | **81%** | 8% |
 | Tokens saved, live commands in a real repo (8) | **86%** | 79% |
 | Error lines kept | **116/116** | 109/116 |
 | Hook time, median | **11 ms** | 32 ms |
@@ -128,7 +130,7 @@ implementation, written from scratch, with different design choices:
 | **What it wraps** | Only plain commands it fully understands (optionally after `cd dir &&`). Never pipelines, redirects, subshells, `sudo`, shell functions/aliases (in Claude Code, `rg` is a shell function!), servers, watchers, interactive tools, or `--json`/`--porcelain`/`-z`/`--format`/`-o json` output. |
 | **Permissions** | The hooks never approve a command, so every agent's allow/ask/deny rules and sandbox apply as before. Agents check their rules against the *rewritten* command, so Distill reads those rules first and leaves a command alone whenever the rewrite would change the verdict: a `deny` on `git push` can't be dodged, and an `allow` on `pip install *` keeps running without a prompt. Rules are read for Claude Code, Codex, Copilot (incl. VS Code auto-approve), Cursor, Gemini CLI and Droid; Trae, Vibe and Antigravity keep theirs where Distill can't read them, so there the rewritten command is what their rules see. |
 | **Network** | None. No telemetry, no update checks, no proxy. The only process it starts is `/bin/sh` for your own command. |
-| **Filters** | 100% declarative TOML, built-ins included: 54 filters for 171 programs. Override any built-in by name, add your own in `~/.config/distill/filters/`, test them with `distill try` and `distill bench`. |
+| **Filters** | 100% declarative TOML, built-ins included: 55 filters for 171 programs. Override any built-in by name, add your own in `~/.config/distill/filters/`, test them with `distill try` and `distill bench`. |
 | **Repo trust** | Per-project filters (`.distill/filters.toml`) are opt-in, so a repository you clone can't decide what your agent sees. |
 | **Escape hatch** | `DISTILL_RAW=1 <cmd>` for one command; `DISTILL_DISABLE=1` for a whole session. |
 
@@ -200,7 +202,7 @@ distill init claude --uninstall
 
 ## Built-in filters
 
-54 filters covering 171 programs. See them all with `distill filters`.
+55 filters covering 171 programs. See them all with `distill filters`.
 
 - **Git:** `status` · `log`/`reflog` · `diff`/`show` · `push/pull/fetch/clone` · `branch/tag/stash list`
 - **Rust, Go, C/C++, Swift, Apple:** `cargo build/check/clippy/test/nextest` · `go test/build/vet` ·
@@ -272,7 +274,7 @@ docs/          design notes, filter guide, RTK comparison, sample report
 ## Development
 
 ```bash
-cargo test                     # 45 unit + end-to-end tests, including the fixture benchmark
+cargo test                     # 49 unit + end-to-end tests, including the fixture benchmark
 cargo clippy --all-targets
 cargo run -- bench fixtures    # the results table above
 ```

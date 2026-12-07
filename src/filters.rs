@@ -112,6 +112,11 @@ pub struct FilterSpec {
     /// The warning line itself, with file and line, always stays.
     #[serde(default)]
     pub drop_warning_frames: bool,
+    /// Unified diffs: keep this many unchanged lines around each change
+    /// (git's default is 3), rewriting the `@@` headers so the line numbers
+    /// stay exact, as if the diff had been made with `-U<n>`.
+    #[serde(default)]
+    pub diff_context: Option<usize>,
     /// When output has more lines than this, keep head + tail + protected lines.
     #[serde(default)]
     pub max_lines: Option<usize>,

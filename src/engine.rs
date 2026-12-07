@@ -74,8 +74,8 @@ impl<'a> Compiled<'a> {
     pub fn new(spec: &'a FilterSpec) -> Result<Compiled<'a>> {
         if let Some(p) = &spec.processor {
             anyhow::ensure!(
-                p == "grep_group" || p == "path_group" || p == "git_status",
-                "unknown processor {p:?} (known: grep_group, path_group, git_status)"
+                ["grep_group", "path_group", "git_status", "git_log"].contains(&p.as_str()),
+                "unknown processor {p:?} (known: grep_group, path_group, git_status, git_log)"
             );
         }
         if let Some(m) = &spec.on_failure {
@@ -137,7 +137,11 @@ impl<'a> Compiled<'a> {
             Some("grep_group") => lines = grep_group(lines, self.spec.group_limit.unwrap_or(8)),
             Some("path_group") => lines = path_group(lines),
             Some("git_status") => lines = git_status(lines),
+            Some("git_log") => lines = git_log(lines),
             _ => {}
+        }
+        if let Some(n) = self.spec.diff_context {
+            lines = diff_context(lines, n);
         }
 
         for line in &mut lines {
@@ -232,8 +236,9 @@ fn plural(n: usize) -> String {
     if n == 1 { "1 line".into() } else { format!("{n} lines") }
 }
 
-/// Group `path:line:text` rows: each run of rows from the same file gets
-/// one header and is capped at `limit` rows. Lines that are not such rows
+/// Group `path:line:text` rows: each run of two or more rows from the same
+/// file gets one header and is capped at `limit` rows; a lone row stays as
+/// `path:line: text`. Lines that are not such rows
 /// stay exactly where they were, so tools that print their own headers or
 /// summaries keep their order.
 fn grep_group(lines: Vec<Line>, limit: usize) -> Vec<Line> {
@@ -245,11 +250,19 @@ fn grep_group(lines: Vec<Line>, limit: usize) -> Vec<Line> {
     let mut out = Vec::new();
     let mut run: Vec<Line> = Vec::new();
     let mut run_file = String::new();
-    let flush = |file: &str, run: &mut Vec<Line>, out: &mut Vec<Line>| {
+    let mut heads: Vec<(usize, usize)> = Vec::new();
+    let flush = |file: &str, run: &mut Vec<Line>, out: &mut Vec<Line>, heads: &mut Vec<(usize, usize)>| {
         if run.is_empty() {
             return;
         }
         let n = run.len();
+        heads.push((out.len(), file.len()));
+        if n == 1 {
+            // A lone match stays one grep-style line: `path:12: text`.
+            let l = run.pop().unwrap();
+            out.push(Line::new(format!("{file}:{}", l.text.trim_start()), l.no, l.protected));
+            return;
+        }
         out.push(Line::new(format!("{file} ({n})"), run[0].no, false));
         if n > limit {
             let rest: Vec<Line> = run.split_off(limit);
@@ -267,19 +280,46 @@ fn grep_group(lines: Vec<Line>, limit: usize) -> Vec<Line> {
         match parsed {
             Some((file, rest)) => {
                 if file != run_file {
-                    flush(&run_file, &mut run, &mut out);
+                    flush(&run_file, &mut run, &mut out, &mut heads);
                     run_file = file;
                 }
                 run.push(Line::new(format!("  {rest}"), l.no, l.protected));
             }
             None => {
-                flush(&run_file, &mut run, &mut out);
+                flush(&run_file, &mut run, &mut out, &mut heads);
                 run_file.clear();
                 out.push(l);
             }
         }
     }
-    flush(&run_file, &mut run, &mut out);
+    flush(&run_file, &mut run, &mut out, &mut heads);
+    strip_shared_root(out, &heads)
+}
+
+/// When every file header shares a long directory prefix (a search under
+/// `~/.cargo/registry/src/...`), print it once as `root/` and show the
+/// headers relative to it.
+fn strip_shared_root(mut out: Vec<Line>, heads: &[(usize, usize)]) -> Vec<Line> {
+    if heads.len() < 2 {
+        return out;
+    }
+    let file = |&(i, len): &(usize, usize)| out[i].text[..len].to_string();
+    let files: Vec<String> = heads.iter().map(file).collect();
+    let mut prefix: &str = files[0].rsplit_once('/').map_or("", |(d, _)| d);
+    for f in &files[1..] {
+        while !prefix.is_empty() && !(f.starts_with(prefix) && f[prefix.len()..].starts_with('/')) {
+            prefix = prefix.rsplit_once('/').map_or("", |(d, _)| d);
+        }
+    }
+    if prefix.len() < 12 {
+        return out;
+    }
+    let cut = prefix.len() + 1;
+    let root = Line::new(format!("{prefix}/"), out[heads[0].0].no, true);
+    for &(i, _) in heads {
+        out[i].text.replace_range(..cut, "");
+    }
+    out.insert(heads[0].0, root);
     out
 }
 
@@ -512,6 +552,161 @@ fn collapse(lines: Vec<Line>, r: &Regex, rule: &CollapseRule) -> Vec<Line> {
         }
     }
     flush(&mut run, &mut out);
+    out
+}
+
+/// One-line commit headers for `git log` and `git show`, like `--oneline`
+/// plus author and date: `b8443ca59 (HEAD -> main) Fix the parser (Ann Lee,
+/// 2 Dec 2026)`. The message body follows, indented. The `Merge:` parents
+/// line goes; author e-mail addresses are never printed.
+fn git_log(lines: Vec<Line>) -> Vec<Line> {
+    static RE: OnceLock<[Regex; 3]> = OnceLock::new();
+    let [commit, author, date] = RE.get_or_init(|| {
+        [
+            Regex::new(r"^commit ([0-9a-f]{40})(.*)$").unwrap(),
+            Regex::new(r"^Author:\s+(.*?)\s*(?:<[^>]*>)?$").unwrap(),
+            Regex::new(r"^Date:\s+(?:\w{3} (\w{3}) (\d+) [\d:]+ (\d{4}) [+-]\d{4}|(.*))$").unwrap(),
+        ]
+    });
+    let mut out = Vec::with_capacity(lines.len());
+    let mut it = lines.into_iter().peekable();
+    while let Some(mut l) = it.next() {
+        let Some(c) = commit.captures(&l.text) else {
+            out.push(l);
+            continue;
+        };
+        let mut head = format!("{}{}", &c[1][..9], &c[2]);
+        let (mut who, mut when) = (None, None);
+        while let Some(next) = it.peek() {
+            let t = &next.text;
+            if t.starts_with("Merge: ") {
+            } else if let Some(a) = author.captures(t).filter(|_| who.is_none()) {
+                who = Some(a[1].to_string());
+            } else if let Some(d) = date.captures(t).filter(|_| when.is_none()) {
+                when = Some(match d.get(4) {
+                    Some(raw) => raw.as_str().to_string(),
+                    None => format!("{} {} {}", &d[2], &d[1], &d[3]),
+                });
+            } else {
+                break;
+            }
+            l.protected |= next.protected;
+            it.next();
+        }
+        // The subject (first message line) joins the header.
+        while it.peek().is_some_and(|n| n.text.is_empty()) {
+            it.next();
+        }
+        if let Some(subject) = it.next_if(|n| n.text.starts_with("    ") && !n.text.trim().is_empty()) {
+            head.push(' ');
+            head.push_str(subject.text.trim());
+            l.protected |= subject.protected;
+        }
+        match (who, when) {
+            (Some(w), Some(d)) => head.push_str(&format!(" ({w}, {d})")),
+            (Some(x), None) | (None, Some(x)) => head.push_str(&format!(" ({x})")),
+            (None, None) => {}
+        }
+        l.text = head;
+        out.push(l);
+    }
+    out
+}
+
+/// Unified-diff hunks with at most `n` unchanged lines around each change,
+/// split where a longer unchanged run sits between two changes. The `@@`
+/// headers are rewritten so line numbers stay exact: the result is what
+/// `git diff -U<n>` prints. Anything that doesn't parse is left as is.
+fn diff_context(lines: Vec<Line>, n: usize) -> Vec<Line> {
+    static HUNK: OnceLock<Regex> = OnceLock::new();
+    let hunk = HUNK.get_or_init(|| Regex::new(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$").unwrap());
+    let num = |m: Option<regex::Match>| m.map_or(1, |m| m.as_str().parse::<usize>().unwrap_or(0));
+    let mut out = Vec::with_capacity(lines.len());
+    let mut lines = lines.into_iter().peekable();
+    while let Some(l) = lines.next() {
+        let Some(c) = hunk.captures(&l.text) else {
+            out.push(l);
+            continue;
+        };
+        let (old0, mut old_left) = (num(c.get(1)), num(c.get(2)));
+        let (new0, mut new_left) = (num(c.get(3)), num(c.get(4)));
+        let suffix = c[5].to_string();
+        // Body: (line, kind, old line no, new line no).
+        let mut body: Vec<(Line, u8, usize, usize)> = Vec::new();
+        let (mut o, mut w) = (old0, new0);
+        let mut ok = true;
+        while old_left > 0 || new_left > 0 {
+            let Some(next) = lines.peek() else { ok = false; break };
+            let kind = next.text.bytes().next().unwrap_or(b' ');
+            match kind {
+                b' ' if old_left > 0 && new_left > 0 => {
+                    body.push((lines.next().unwrap(), b' ', o, w));
+                    (o, w, old_left, new_left) = (o + 1, w + 1, old_left - 1, new_left - 1);
+                }
+                b'-' if old_left > 0 => {
+                    body.push((lines.next().unwrap(), b'-', o, w));
+                    (o, old_left) = (o + 1, old_left - 1);
+                }
+                b'+' if new_left > 0 => {
+                    body.push((lines.next().unwrap(), b'+', o, w));
+                    (w, new_left) = (w + 1, new_left - 1);
+                }
+                b'\\' => body.push((lines.next().unwrap(), b'\\', o, w)),
+                _ => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if lines.peek().is_some_and(|l| l.text.starts_with('\\')) {
+            let l = lines.next().unwrap();
+            body.push((l, b'\\', o, w));
+        }
+        // Keep changes, their `\ No newline` notes, and `n` lines around them.
+        let changed: Vec<usize> = (0..body.len()).filter(|&i| body[i].1 != b' ').collect();
+        let mut keep: Vec<bool> = body.iter().map(|b| b.0.protected).collect();
+        for &i in &changed {
+            let hi = (i + n).min(body.len() - 1);
+            keep[i.saturating_sub(n)..=hi].iter_mut().for_each(|k| *k = true);
+        }
+        if !ok || changed.is_empty() || keep.iter().all(|k| *k) {
+            out.push(l);
+            out.extend(body.into_iter().map(|b| b.0));
+            continue;
+        }
+        let mut first = true;
+        let mut i = 0;
+        while i < body.len() {
+            if !keep[i] {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while i < body.len() && keep[i] {
+                i += 1;
+            }
+            let seg = &body[start..i];
+            let oc = seg.iter().filter(|b| b.1 == b' ' || b.1 == b'-').count();
+            let nc = seg.iter().filter(|b| b.1 == b' ' || b.1 == b'+').count();
+            let range = |s: usize, c: usize| match c {
+                0 => format!("{},0", s.saturating_sub(1)),
+                1 => s.to_string(),
+                _ => format!("{s},{c}"),
+            };
+            let text = format!(
+                "@@ -{} +{} @@{}",
+                range(seg[0].2, oc),
+                range(seg[0].3, nc),
+                if first { suffix.as_str() } else { "" }
+            );
+            let no = if first { l.no } else { seg[0].0.no };
+            out.push(Line::new(text, no, l.protected));
+            first = false;
+            for b in &body[start..i] {
+                out.push(b.0.clone());
+            }
+        }
+    }
     out
 }
 
@@ -799,7 +994,7 @@ protect_errors = false"#);
         let out = run(&s, raw, 0);
         assert_eq!(
             out,
-            "src/a.rs (3)\n  1: fn a()\n  5: fn b()\n… 1 line omitted (distill show abc123 --lines 3-3)\nsrc/b.rs (1)\n  2: fn d()\n"
+            "src/a.rs (3)\n  1: fn a()\n  5: fn b()\n… 1 line omitted (distill show abc123 --lines 3-3)\nsrc/b.rs:2: fn d()\n"
         );
     }
 
@@ -859,5 +1054,56 @@ protect_errors = false"#);
         // ESLint-style: a bare file header, then indented rows. Order must hold.
         let raw = "src/a.js\n  1:1  error  no-undef\nsrc/b.js\n  2:2  error  semi\n";
         assert_eq!(run(&s, raw, 1), raw);
+    }
+
+    #[test]
+    fn grep_group_prints_a_long_shared_root_once() {
+        let s = spec(r#"[[filter]]
+name = "t"
+commands = []
+processor = "grep_group"
+protect_errors = false"#);
+        let raw = "/home/u/.cargo/registry/src/a/x.rs:1:fn a()\n/home/u/.cargo/registry/src/a/x.rs:2:fn b()\n/home/u/.cargo/registry/src/b/y.rs:3:fn c()\n";
+        assert_eq!(
+            run(&s, raw, 0),
+            "/home/u/.cargo/registry/src/\na/x.rs (2)\n  1: fn a()\n  2: fn b()\nb/y.rs:3: fn c()\n"
+        );
+        // Short shared roots stay in the paths.
+        let raw = "src/a.rs:1:x\nsrc/b.rs:2:y\n";
+        assert_eq!(run(&s, raw, 0), "src/a.rs:1: x\nsrc/b.rs:2: y\n");
+    }
+
+    #[test]
+    fn git_log_joins_commit_headers() {
+        let s = spec(r#"[[filter]]
+name = "t"
+commands = []
+processor = "git_log"
+protect_errors = false
+drop = ['^$']"#);
+        let raw = "commit 3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f (HEAD -> main)\nMerge: 1111111 2222222\nAuthor: Ann Lee <ann@example.com>\nDate:   Mon Nov 24 10:11:12 2026 +0100\n\n    Fix the parser\n\n    Longer body.\n\ncommit 4a51093f7aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nAuthor: Bo <bo@example.com>\nDate:   2026-11-22\n\n    Second\n";
+        assert_eq!(
+            run(&s, raw, 0),
+            "3e85c6c14 (HEAD -> main) Fix the parser (Ann Lee, 24 Nov 2026)\n    Longer body.\n4a51093f7 Second (Bo, 2026-11-22)\n"
+        );
+    }
+
+    #[test]
+    fn diff_context_matches_git_u1() {
+        let s = spec(r#"[[filter]]
+name = "t"
+commands = []
+protect_errors = false
+dedupe = false
+diff_context = 1"#);
+        // One hunk with two changes 4 unchanged lines apart: -U1 splits it.
+        let raw = "@@ -1,10 +1,10 @@ fn main\n a\n b\n-c\n+C\n d\n e\n f\n g\n-h\n+H\n i\n j\n";
+        assert_eq!(
+            run(&s, raw, 0),
+            "@@ -2,3 +2,3 @@ fn main\n b\n-c\n+C\n d\n@@ -7,3 +7,3 @@\n g\n-h\n+H\n i\n"
+        );
+        // Pure addition at the top of a file, and a hunk with nothing to trim.
+        let raw = "@@ -1,3 +1,4 @@\n+new\n a\n b\n c\n@@ -9,2 +10,2 @@\n x\n-y\n+Y\n";
+        assert_eq!(run(&s, raw, 0), "@@ -1 +1,2 @@\n+new\n a\n@@ -9,2 +10,2 @@\n x\n-y\n+Y\n");
     }
 }
